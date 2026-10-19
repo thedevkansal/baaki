@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildGroupCsv, csvFilename, describeExport, toCsvRow } from '@/lib/export'
+import { buildGroupCsv, csvFilename, describeExport, text, toCsvRow } from '@/lib/export'
 import type { Expense, Person, Settlement } from '@/lib/store/types'
 
 const members: Person[] = [
@@ -49,6 +49,45 @@ describe('csv escaping', () => {
     expect(csv).toContain('"Dinner, drinks and a ""big"" tip"')
     // Two lines: the header and the one bill.
     expect(csv.split('\r\n')).toHaveLength(2)
+  })
+})
+
+describe('text from other people', () => {
+  it('cannot become a formula when the file is opened', () => {
+    const csv = buildGroupCsv({
+      ...base,
+      members: [{ id: 'p1', name: '@SUM(1)' }, members[1]],
+      expenses: [expense({ description: '=HYPERLINK("http://x","pay")' })],
+    })
+    expect(csv).toContain(`"'=HYPERLINK(""http://x"",""pay"")"`)
+    expect(csv).toContain("'@SUM(1)")
+  })
+
+  it('leaves amounts alone, negative ones included', () => {
+    expect(text('-12.00')).toBe("'-12.00")
+    const csv = buildGroupCsv({ ...base, expenses: [expense()] })
+    expect(csv).not.toContain("'620.00")
+  })
+
+  it('writes a zero settlement column in the currency’s own precision', () => {
+    const csv = buildGroupCsv({
+      ...base,
+      currency: 'JPY',
+      expenses: [],
+      settlements: [
+        {
+          id: 's1',
+          groupId: 'g1',
+          fromId: 'p1',
+          toId: 'p2',
+          minor: '500',
+          method: 'cash',
+          status: 'confirmed',
+          createdAt: '2026-09-05T10:00:00.000Z',
+        },
+      ],
+    })
+    expect(csv.split('\r\n')[1].split(',').slice(-2)).toEqual(['0', '0'])
   })
 })
 

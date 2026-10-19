@@ -84,6 +84,7 @@ export function GroupSettingsSheet({
           <input
             className={inputClass}
             value={name}
+            maxLength={80}
             onChange={(event) => setName(event.target.value)}
           />
         </Field>

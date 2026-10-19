@@ -7,7 +7,7 @@ import { getState, markShared } from '@/lib/store/store'
 import { useAppState } from '@/lib/store/use-store'
 import type { Group } from '@/lib/store/types'
 import { payloadFor, type JoinLink } from '@/lib/sync/payload'
-import { shareGroup } from '@/lib/sync/actions'
+import { inviteLink, resetInviteLink, shareGroup } from '@/lib/sync/actions'
 
 /**
  * Hand the group to the people in it.
@@ -25,7 +25,11 @@ export function ShareSheet({
   onOpenChange: (open: boolean) => void
   group: Group
 }) {
-  const myId = useAppState().meId
+  const state = useAppState()
+  // Who you are in this group, which in a group you joined is not the device's
+  // own person.
+  const myId = group.meId ?? state.meId
+  const [resetting, setResetting] = useState(false)
   const [invite, setInvite] = useState<string | null>(null)
   const [people, setPeople] = useState<JoinLink[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -35,14 +39,14 @@ export function ShareSheet({
   const share = async () => {
     setBusy(true)
     setError(null)
-    const state = getState()
-    const payload = payloadFor(state, group.id)
+    const current = getState()
+    const payload = payloadFor(current, group.id)
     if (!payload) {
       setError('That group could not be read.')
       setBusy(false)
       return
     }
-    const result = await shareGroup(payload, group.meId ?? state.meId)
+    const result = await shareGroup(payload, group.meId ?? current.meId)
     setBusy(false)
     if (!result.ok || !result.inviteUrl) {
       setError(result.message ?? 'The group could not be shared.')
@@ -56,18 +60,16 @@ export function ShareSheet({
   /**
    * A group that is already shared has a link already. Making somebody press
    * "show" for a thing that exists is friction with nothing on the other side
-   * of it, so it is fetched as the sheet opens. Nothing is written to state
-   * before the request comes back, so opening the sheet does not re-render it.
+   * of it, so it is fetched as the sheet opens: read, not pushed, so looking
+   * at the link writes nothing. Nothing is written to state before the request
+   * comes back, so opening the sheet does not re-render it.
    */
   useEffect(() => {
     if (!open || !group.shared || invite) return
     let live = true
 
     void (async () => {
-      const state = getState()
-      const payload = payloadFor(state, group.id)
-      if (!payload) return
-      const result = await shareGroup(payload, group.meId ?? state.meId)
+      const result = await inviteLink(group.id)
       if (!live) return
       if (!result.ok || !result.inviteUrl) {
         setError(result.message ?? 'The link could not be fetched.')
@@ -80,7 +82,7 @@ export function ShareSheet({
     return () => {
       live = false
     }
-  }, [open, group, invite])
+  }, [open, group.id, group.shared, invite])
 
   return (
     <Sheet
@@ -126,6 +128,33 @@ export function ShareSheet({
               Send it to everyone. Each person says who they are and gives their own UPI
               ID, so neither is yours to get wrong.
             </p>
+            {/**
+              * The way to take back a link that went somewhere it should not
+              * have. Admins only, because everybody still to join then needs
+              * the new one.
+              */}
+            {group.shared && group.owner && (
+              <button
+                type="button"
+                disabled={resetting}
+                onClick={async () => {
+                  setResetting(true)
+                  setError(null)
+                  const result = await resetInviteLink(group.id)
+                  setResetting(false)
+                  if (!result.ok || !result.inviteUrl) {
+                    setError(result.message ?? 'The link could not be changed.')
+                    return
+                  }
+                  setInvite(result.inviteUrl)
+                  setPeople(result.people ?? null)
+                  setCopied(null)
+                }}
+                className="text-xs text-muted underline-offset-4 transition-colors hover:text-neg hover:underline disabled:opacity-60"
+              >
+                {resetting ? 'Making a new link…' : 'Stop this link working and make a new one'}
+              </button>
+            )}
           </div>
         )}
 

@@ -19,6 +19,19 @@ function cell(value: string): string {
   return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
 }
 
+/**
+ * Text that somebody else typed, made safe to open in a spreadsheet.
+ *
+ * Excel and Sheets run a cell that starts with = + - @ as a formula. In a shared
+ * group the names and descriptions come from other people's phones, so a bill
+ * called `=HYPERLINK(...)` would otherwise be a link the exporter never wrote.
+ * A leading apostrophe makes it text. Amounts never go through this: a
+ * negative number has to stay a number.
+ */
+export function text(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+}
+
 export function toCsvRow(values: string[]): string {
   return values.map(cell).join(',')
 }
@@ -45,7 +58,7 @@ export function buildGroupCsv(input: ExportInput): string {
     'Spent in',
     'Original amount',
     'Rate',
-    ...members.map((m) => m.name),
+    ...members.map((m) => text(m.name)),
   ]
 
   const rows = input.expenses
@@ -57,14 +70,14 @@ export function buildGroupCsv(input: ExportInput): string {
       const paidBy = expense.payers
         .map(
           (p) =>
-            `${input.nameOf(p.personId)} ${toMajorString(money(BigInt(p.minor), currency))}`,
+            `${text(input.nameOf(p.personId))} ${toMajorString(money(BigInt(p.minor), currency))}`,
         )
         .join('; ')
 
       return toCsvRow([
         expense.occurredOn,
-        expense.description,
-        expense.category,
+        text(expense.description),
+        text(expense.category),
         toMajorString(money(total, currency)),
         currency,
         paidBy,
@@ -88,11 +101,11 @@ export function buildGroupCsv(input: ExportInput): string {
         'Settlement',
         toMajorString(money(BigInt(s.minor), currency)),
         currency,
-        input.nameOf(s.fromId),
+        text(input.nameOf(s.fromId)),
         '',
         '',
         '',
-        ...members.map(() => '0.00'),
+        ...members.map(() => toMajorString(money(0n, currency))),
       ]),
     )
 

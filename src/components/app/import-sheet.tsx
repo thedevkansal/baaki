@@ -116,6 +116,7 @@ export function ImportSheet({
               <input
                 className={inputClass}
                 value={groupName}
+                maxLength={80}
                 onChange={(event) => setGroupName(event.target.value)}
                 placeholder="Goa trip"
               />

@@ -851,6 +851,7 @@ export default function GroupPage({ params }: PageProps<'/app/g/[groupId]'>) {
           <input
             className={inputClass}
             value={newName}
+            maxLength={80}
             onChange={(event) => setNewName(event.target.value)}
             placeholder="Aman"
             autoFocus

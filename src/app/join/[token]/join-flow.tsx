@@ -146,6 +146,7 @@ export function JoinFlow({ token }: { token: string }) {
           <input
             className={inputClass}
             value={name}
+            maxLength={80}
             autoFocus
             placeholder="Rahul"
             onChange={(event) => setName(event.target.value)}

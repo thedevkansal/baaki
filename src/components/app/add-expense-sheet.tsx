@@ -203,6 +203,7 @@ export function AddExpenseSheet({
           <input
             className={inputClass}
             value={description}
+            maxLength={200}
             onChange={(event) => setDescription(event.target.value)}
             placeholder="Dinner at Sagar"
             autoFocus

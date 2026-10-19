@@ -28,7 +28,8 @@ vi.mock('@/lib/auth/device', () => ({
   existingDeviceId: async () => as.device,
 }))
 vi.mock('@/lib/auth/server', () => ({
-  currentAuthUser: async () => (as.user ? { id: as.user, email: null, user_metadata: {} } : null),
+  currentAuthUser: async () =>
+    as.user ? { id: as.user, email: null, user_metadata: {} } : null,
 }))
 vi.mock('next/headers', () => ({
   headers: async () => new Headers({ host: 'localhost:3000' }),
@@ -128,7 +129,9 @@ describe('shareGroup', () => {
     const result = await actions.shareGroup(payload, payload.ownerId)
     expect(result.ok).toBe(true)
 
-    const seats = await db.select().from(schema.participants)
+    const seats = await db
+      .select()
+      .from(schema.participants)
       .where(eq(schema.participants.localId, payload.ownerId))
     expect(seats[0].role).toBe('admin')
     expect(seats[0].deviceId).toBe('device-owner')
@@ -148,7 +151,9 @@ describe('shareGroup', () => {
     )
     expect(result.ok).toBe(false)
 
-    const [group] = await db.select().from(schema.groups)
+    const [group] = await db
+      .select()
+      .from(schema.groups)
       .where(eq(schema.groups.localId, payload.group.id))
     expect(group.name).toBe('Goa')
   })
@@ -163,7 +168,9 @@ describe('shareGroup', () => {
     )
     expect(result.ok).toBe(true)
 
-    const [row] = await db.select().from(schema.participants)
+    const [row] = await db
+      .select()
+      .from(schema.participants)
       .where(eq(schema.participants.localId, extra))
     expect(row.role).toBe('member')
     expect(row.deviceId).toBeNull()
@@ -192,7 +199,9 @@ describe('shareGroup', () => {
       payload.friendId,
     )
 
-    const [row] = await db.select().from(schema.settlements)
+    const [row] = await db
+      .select()
+      .from(schema.settlements)
       .where(eq(schema.settlements.localId, settlementId))
     expect(row.status).toBe('proposed')
   })
@@ -220,13 +229,19 @@ describe('shareGroup', () => {
     await actions.shareGroup(claim('50000'), payload.friendId)
 
     as.device = 'device-owner'
-    const answered = await actions.answerSettlement(payload.group.id, settlementId, 'confirmed')
+    const answered = await actions.answerSettlement(
+      payload.group.id,
+      settlementId,
+      'confirmed',
+    )
     expect(answered.ok).toBe(true)
 
     as.device = 'device-friend'
     await actions.shareGroup(claim('5000000'), payload.friendId)
 
-    const [row] = await db.select().from(schema.settlements)
+    const [row] = await db
+      .select()
+      .from(schema.settlements)
       .where(eq(schema.settlements.localId, settlementId))
     expect(row.status).toBe('confirmed')
     expect(row.amountMinor).toBe(50000n)
@@ -254,7 +269,9 @@ describe('shareGroup', () => {
       },
       payload.friendId,
     )
-    const rows = await db.select().from(schema.settlements)
+    const rows = await db
+      .select()
+      .from(schema.settlements)
       .where(eq(schema.settlements.localId, settlementId))
     expect(rows).toHaveLength(0)
   })
@@ -286,7 +303,9 @@ describe('reading and deleting', () => {
     const result = await actions.removeExpense(payload.group.id, payload.expenses[0].id)
     expect(result.ok).toBe(false)
 
-    const [row] = await db.select().from(schema.expenses)
+    const [row] = await db
+      .select()
+      .from(schema.expenses)
       .where(eq(schema.expenses.localId, payload.expenses[0].id))
     expect(row.deletedAt).toBeNull()
   })
@@ -348,16 +367,66 @@ describe('reading and deleting', () => {
     )
 
     // The payer cannot answer their own claim.
-    expect((await actions.answerSettlement(payload.group.id, settlementId, 'confirmed')).ok).toBe(
-      false,
-    )
+    expect(
+      (await actions.answerSettlement(payload.group.id, settlementId, 'confirmed')).ok,
+    ).toBe(false)
 
     as.device = 'device-owner'
-    expect((await actions.answerSettlement(payload.group.id, settlementId, 'confirmed')).ok).toBe(
-      true,
-    )
-    expect((await actions.answerSettlement(payload.group.id, settlementId, 'disputed')).ok).toBe(
-      false,
-    )
+    expect(
+      (await actions.answerSettlement(payload.group.id, settlementId, 'confirmed')).ok,
+    ).toBe(true)
+    expect(
+      (await actions.answerSettlement(payload.group.id, settlementId, 'disputed')).ok,
+    ).toBe(false)
+  })
+})
+
+describe('what the server accepts', () => {
+  it('refuses a payload with amounts that are not whole minor units', async () => {
+    const payload = trip()
+    payload.expenses[0].payers[0].minor = '1000.5'
+    const result = await actions.shareGroup(payload, payload.ownerId)
+    expect(result.ok).toBe(false)
+  })
+
+  it('refuses a UPI ID that is not one, even past the form', async () => {
+    const { token } = await sharedTrip()
+    as.device = 'device-joiner'
+    const result = await actions.joinGroup(token, { name: 'Aman', vpa: 'not a vpa' })
+    expect(result.ok).toBe(false)
+  })
+
+  it('refuses a first share from somebody who is not in the group they share', async () => {
+    const payload = trip()
+    const result = await actions.shareGroup(payload, fresh('p'))
+    expect(result.ok).toBe(false)
+  })
+})
+
+describe('the invite link', () => {
+  it('can be replaced by an admin, and the old one stops working', async () => {
+    const { payload, token } = await sharedTrip()
+
+    as.device = 'device-friend'
+    expect((await actions.resetInviteLink(payload.group.id)).ok).toBe(false)
+
+    as.device = 'device-owner'
+    const reset = await actions.resetInviteLink(payload.group.id)
+    expect(reset.ok).toBe(true)
+    const next = reset.inviteUrl!.split('/join/')[1]
+    expect(next).not.toBe(token)
+
+    expect((await actions.previewInvite(token)).ok).toBe(false)
+    expect((await actions.previewInvite(next)).ok).toBe(true)
+  })
+
+  it('is read without writing anything, and only by members', async () => {
+    const { payload, token } = await sharedTrip()
+    const link = await actions.inviteLink(payload.group.id)
+    expect(link.inviteUrl).toContain(token)
+    expect(link.people?.map((p) => p.claimed)).toEqual([true, true])
+
+    as.device = 'device-stranger'
+    expect((await actions.inviteLink(payload.group.id)).ok).toBe(false)
   })
 })

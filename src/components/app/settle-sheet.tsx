@@ -107,8 +107,20 @@ export function SettleSheet({
                 Paying
               </p>
               <p className="mt-1 font-mono text-sm">{theirs}</p>
-              <p className="mt-2 text-xs leading-relaxed text-muted">
-                {to.name} set this themselves. Nobody else can.
+              {/**
+                * Only true once they have joined. A UPI ID on somebody who
+                * has not was typed by whoever set the group up, and saying
+                * otherwise is the one claim here that sends money astray.
+                */}
+              <p
+                className={cn(
+                  'mt-2 text-xs leading-relaxed',
+                  joined ? 'text-muted' : 'text-neg',
+                )}
+              >
+                {joined
+                  ? `${to.name} set this themselves. Nobody else can.`
+                  : `${to.name} has not joined, so somebody else typed this. Check it with them before you pay.`}
               </p>
             </div>
           ) : (

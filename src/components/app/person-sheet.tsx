@@ -230,6 +230,7 @@ export function PersonSheet({
             <input
               className={`${inputClass} mt-3`}
               value={name}
+              maxLength={80}
               onChange={(event) => setName(event.target.value)}
               aria-label={`Name for ${person.name}`}
               placeholder="Name"

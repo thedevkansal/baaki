@@ -170,6 +170,7 @@ export default function GroupsPage() {
           <input
             className={inputClass}
             value={myName}
+                maxLength={80}
             onChange={(event) => setNameDraft(event.target.value)}
             aria-label="Your name"
             placeholder="Your name"
@@ -262,6 +263,7 @@ export default function GroupsPage() {
               <input
                 className={inputClass}
                 value={myName}
+                maxLength={80}
                 onChange={(event) => setNameDraft(event.target.value)}
                 placeholder="Dev"
                 autoFocus
@@ -273,6 +275,7 @@ export default function GroupsPage() {
             <input
               className={inputClass}
               value={name}
+              maxLength={80}
               onChange={(event) => setName(event.target.value)}
               placeholder="Goa trip"
               autoFocus={!unnamed}

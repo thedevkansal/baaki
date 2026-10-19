@@ -14,7 +14,7 @@ import { supabaseServer } from '@/lib/auth/server'
 export async function GET(request: NextRequest) {
   const url = new URL(request.url)
   const code = url.searchParams.get('code')
-  const next = url.searchParams.get('next') ?? '/app'
+  const next = samePath(url.searchParams.get('next'))
 
   if (!code) {
     return NextResponse.redirect(new URL('/app?signin=failed', url.origin))
@@ -49,4 +49,18 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.redirect(new URL(next, url.origin))
+}
+
+/**
+ * A path on this site, or the groups page.
+ *
+ * `new URL('//evil.example', origin)` is evil.example, not a path here, and so
+ * is a backslash version browsers normalise to it. Only a plain absolute path
+ * is followed after signing in.
+ */
+function samePath(next: string | null): string {
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) {
+    return '/app'
+  }
+  return next
 }

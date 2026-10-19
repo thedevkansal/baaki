@@ -2,7 +2,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { headers } from 'next/headers'
-import { and, eq, inArray, isNull, or } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { getDb, isDatabaseConfigured } from '@/db/client'
 import { deviceId } from '@/lib/auth/device'
 import { canEncryptPaymentIds, decryptPaymentId, encryptPaymentId } from '@/lib/auth/payment-id'
@@ -22,7 +22,10 @@ import {
   participants,
   settlements,
 } from '@/db/schema'
+import { allowed } from '@/lib/rate-limit'
+import { isValidVpa } from '@/lib/upi/link'
 import type { GroupPayload, JoinLink, Nudge } from './payload'
+import { checkPayload } from './validate'
 
 type Db = ReturnType<typeof getDb>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
@@ -101,9 +104,18 @@ export async function shareGroup(
     return { ok: false, message: 'No database is configured for this deployment.' }
   }
 
+  const checked = checkPayload(payload)
+  if (!checked.ok) {
+    console.error('shareGroup refused a payload', checked.issue)
+    return { ok: false, message: 'This copy of the group has something the server cannot accept.' }
+  }
+
   const db = getDb()
   const who = await caller(db)
   const me = who.deviceId
+  if (!(await allowed(`write:${me}`))) {
+    return { ok: false, message: 'Too many changes at once. Try again in a minute.' }
+  }
   const base = await origin()
   const { group } = payload
 
@@ -133,7 +145,12 @@ export async function shareGroup(
         // denominated in it, and changing it would silently reprice them all.
         await tx
           .update(groups)
-          .set({ name: group.name, simplify: group.simplify })
+          .set({
+            name: group.name,
+            simplify: group.simplify,
+            // Groups shared before links were per group have none yet.
+            inviteToken: sql`coalesce(${groups.inviteToken}, ${newToken()})`,
+          })
           .where(eq(groups.id, serverGroupId))
       } else {
         const [row] = await tx
@@ -385,6 +402,66 @@ export async function shareGroup(
   }
 }
 
+/**
+ * The invite link and who has turned up, without writing anything.
+ *
+ * Opening the invite screen used to push the whole group just to get the link
+ * back, which is a write per look and a race with every other phone's push.
+ */
+export async function inviteLink(localGroupId: string): Promise<ShareResult> {
+  if (!isDatabaseConfigured()) return { ok: false, message: 'No database is configured.' }
+
+  const db = getDb()
+  const group = await serverGroup(db, localGroupId)
+  if (!group) return { ok: false, message: 'That group is not shared.' }
+  const seat = await seatOf(db, group.id, await caller(db))
+  if (!seat) return { ok: false, message: 'This device is not in that group.' }
+
+  const [row] = await db
+    .select({ inviteToken: groups.inviteToken })
+    .from(groups)
+    .where(eq(groups.id, group.id))
+    .limit(1)
+  const people = await db
+    .select({
+      localId: participants.localId,
+      displayName: participants.displayName,
+      claimedAt: participants.claimedAt,
+    })
+    .from(participants)
+    .where(eq(participants.groupId, group.id))
+
+  return {
+    ok: true,
+    inviteUrl: `${await origin()}/join/${row?.inviteToken ?? ''}`,
+    people: people.map((person) => ({
+      personId: person.localId,
+      name: person.displayName,
+      claimed: Boolean(person.claimedAt),
+    })),
+  }
+}
+
+/**
+ * Replace the group's link, so the old one stops working.
+ *
+ * For a link that went somewhere it should not have. Seats already taken stay
+ * taken: this closes the door, it does not throw anybody out. Admins only,
+ * since everybody else would have to be sent the new one.
+ */
+export async function resetInviteLink(localGroupId: string): Promise<ShareResult> {
+  if (!isDatabaseConfigured()) return { ok: false, message: 'No database is configured.' }
+
+  const db = getDb()
+  const group = await serverGroup(db, localGroupId)
+  if (!group) return { ok: false, message: 'That group is not shared.' }
+  const seat = await adminSeat(db, group.id, await caller(db))
+  if (!seat) return { ok: false, message: 'Only an admin can change the link.' }
+
+  await db.update(groups).set({ inviteToken: newToken() }).where(eq(groups.id, group.id))
+  return inviteLink(localGroupId)
+}
+
 export interface InvitePreview {
   ok: boolean
   message?: string
@@ -409,6 +486,11 @@ export async function previewInvite(token: string): Promise<InvitePreview> {
   const db = getDb()
   const who = await caller(db)
   const me = who.deviceId
+  // Tokens are 24 random bytes, so this is not what keeps them unguessable;
+  // it keeps somebody from trying.
+  if (!(await allowed(`invite:${me}`))) {
+    return { ok: false, message: 'Too many links at once. Try again in a minute.' }
+  }
 
   const [group] = await db
     .select({ id: groups.id, name: groups.name })
@@ -469,12 +551,20 @@ export async function joinGroup(
 
   const name = who.name.trim()
   if (!name) return { ok: false, message: 'Give a name so people know who you are.' }
+  if (name.length > 80) return { ok: false, message: 'That name is too long.' }
   if (!who.vpa?.trim()) {
     return { ok: false, message: 'A UPI ID is how people pay you back. Add yours.' }
+  }
+  // Checked here as well as on the form: the form is only one way to call this.
+  if (!isValidVpa(who.vpa)) {
+    return { ok: false, message: 'That does not look like a UPI ID.' }
   }
 
   const db = getDb()
   const me = await deviceId()
+  if (!(await allowed(`write:${me}`))) {
+    return { ok: false, message: 'Too many tries at once. Try again in a minute.' }
+  }
   const vpa = who.vpa?.trim() || null
 
   const [group] = await db
