@@ -88,6 +88,7 @@ export type SyncEvent =
   | { kind: 'settlement-deleted'; groupId: string; id: string }
   | { kind: 'person-removed'; groupId: string; id: string }
   | { kind: 'group-left'; groupId: string; id: string }
+  | { kind: 'group-deleted'; groupId: string; id: string }
 
 let syncHandler: ((event: SyncEvent) => void) | null = null
 
@@ -360,7 +361,12 @@ export function updateGroup(groupId: string, patch: Partial<Omit<Group, 'id'>>) 
   synced({ kind: 'changed', groupId })
 }
 
-export function deleteGroup(groupId: string) {
+/**
+ * Take a group off this device. For a shared group, `forEveryone` also deletes
+ * it on the server for every member, which only an admin may do; without it
+ * this device simply leaves and everybody else keeps the group.
+ */
+export function deleteGroup(groupId: string, options: { forEveryone?: boolean } = {}) {
   const current = load()
   /**
    * Told to the server before it goes, since after the commit there is nothing
@@ -369,7 +375,11 @@ export function deleteGroup(groupId: string) {
    * whoever deleted it, which is why an account could claim more groups than
    * its owner could see.
    */
-  synced({ kind: 'group-left', groupId, id: groupId })
+  synced({
+    kind: options.forEveryone ? 'group-deleted' : 'group-left',
+    groupId,
+    id: groupId,
+  })
   commit({
     ...current,
     groups: current.groups.filter((g) => g.id !== groupId),

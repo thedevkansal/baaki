@@ -100,22 +100,47 @@ export function parseSplitwiseCsv(text: string): ImportResult {
   if (people.length === 0) throw new Error('That export has no people in it.')
 
   const rows: ImportedRow[] = []
-  let currency = 'INR'
 
-  for (const line of lines.slice(1)) {
-    const cells = splitCsvLine(line)
+  /**
+   * Every bill is dated. The trailing totals row is not, and Splitwise puts
+   * its "Total balance" label in the date column, so requiring a real date
+   * drops it without depending on that label staying the same.
+   */
+  const dated = lines
+    .slice(1)
+    .map(splitCsvLine)
+    .filter((cells) => /^\d{4}-\d{2}-\d{2}/.test((cells[0] ?? '').trim()))
+
+  /**
+   * One currency for the whole group: the one most of its bills are in.
+   *
+   * A Splitwise group can hold bills in several, and a group here carries one.
+   * Taking whichever the last row happened to use, as this once did, read
+   * every other bill's cents as that currency's units: ten dollars became ten
+   * rupees with no warning. Bills in any other currency are left out and named,
+   * to be added by hand with the rate that was actually paid.
+   */
+  const counts = new Map<string, number>()
+  for (const cells of dated) {
+    const code = (cells[4] ?? '').trim().toUpperCase() || 'INR'
+    counts.set(code, (counts.get(code) ?? 0) + 1)
+  }
+  const currency =
+    [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ??
+    'INR'
+
+  for (const cells of dated) {
     const description = (cells[1] ?? '').trim()
-    const date = (cells[0] ?? '').trim()
+    // Kept to the day: some exports carry a time, and a bill belongs to a date.
+    const date = (cells[0] ?? '').trim().slice(0, 10)
 
-    /**
-     * Every bill is dated. The trailing totals row is not, and Splitwise puts
-     * its "Total balance" label in the date column, so requiring a real date
-     * drops it without depending on that label staying the same.
-     */
-    if (!/^\d{4}-\d{2}-\d{2}/.test(date)) continue
-
-    const rowCurrency = (cells[4] ?? '').trim().toUpperCase() || currency
-    currency = rowCurrency
+    const rowCurrency = (cells[4] ?? '').trim().toUpperCase() || 'INR'
+    if (rowCurrency !== currency) {
+      warnings.push(
+        `Skipped "${description}": it is in ${rowCurrency}, and this group is in ${currency}. Add it by hand with the rate you paid.`,
+      )
+      continue
+    }
 
     const cost = parseAmount(cells[3] ?? '', rowCurrency)
     if (cost === null) {

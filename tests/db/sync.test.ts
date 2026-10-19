@@ -454,3 +454,60 @@ describe('a pull gives back everything a push sent', () => {
     expect(again.payload!.expenses[0].original?.minor).toBe('2000')
   })
 })
+
+describe('leaving and deleting', () => {
+  it('lets an admin leave without deleting the group for anyone else', async () => {
+    const { payload } = await sharedTrip()
+    expect((await actions.leaveGroup(payload.group.id)).ok).toBe(true)
+
+    as.device = 'device-friend'
+    const pulled = await actions.pullGroup(payload.group.id)
+    expect(pulled.ok).toBe(true)
+    // The owner was on a bill, so their seat stays, unbound and marked as left.
+    const owner = await db
+      .select()
+      .from(schema.participants)
+      .where(eq(schema.participants.localId, payload.ownerId))
+    expect(owner[0].deviceId).toBeNull()
+    expect(owner[0].leftAt).not.toBeNull()
+    // And the group still has an admin.
+    expect(pulled.payload!.group.owner).toBe(true)
+  })
+
+  it('takes the group with the last person to leave', async () => {
+    const payload = trip()
+    await actions.shareGroup(payload, payload.ownerId)
+    await actions.leaveGroup(payload.group.id)
+    const rows = await db
+      .select()
+      .from(schema.groups)
+      .where(eq(schema.groups.localId, payload.group.id))
+    expect(rows).toHaveLength(0)
+  })
+
+  it('deletes for everyone only when an admin asks', async () => {
+    const { payload } = await sharedTrip()
+    as.device = 'device-friend'
+    expect((await actions.deleteGroupForEveryone(payload.group.id)).ok).toBe(false)
+
+    as.device = 'device-owner'
+    expect((await actions.deleteGroupForEveryone(payload.group.id)).ok).toBe(true)
+    as.device = 'device-friend'
+    expect((await actions.pullGroup(payload.group.id)).ok).toBe(false)
+  })
+})
+
+describe('an account', () => {
+  it('lists the groups it holds seats in, from any device', async () => {
+    as.user = '00000000-0000-4000-8000-000000000001'
+    const payload = trip()
+    await actions.shareGroup(payload, payload.ownerId)
+
+    as.device = 'a-brand-new-phone'
+    expect(await actions.accountGroups()).toContain(payload.group.id)
+    expect((await actions.pullGroup(payload.group.id)).ok).toBe(true)
+
+    as.user = null
+    expect(await actions.accountGroups()).toEqual([])
+  })
+})

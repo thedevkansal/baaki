@@ -30,7 +30,13 @@ export function GroupSettingsSheet({
 }) {
   const router = useRouter()
   const [name, setName] = useState(group.name)
-  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [confirming, setConfirming] = useState<'local' | 'leave' | 'everyone' | null>(null)
+
+  const remove = (forEveryone: boolean) => {
+    deleteGroup(group.id, { forEveryone })
+    onOpenChange(false)
+    router.push('/app')
+  }
 
   const confirmedSettlements = settlements.filter((s) => s.status === 'confirmed').length
 
@@ -136,50 +142,113 @@ export function GroupSettingsSheet({
           </Button>
         </div>
 
-        <div className="rounded-xl border border-rule px-4 py-4">
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
-            Delete this group
-          </p>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            {expenseCount === 0
-              ? 'Nothing has been added to it yet.'
-              : `Removes ${expenseCount} ${expenseCount === 1 ? 'bill' : 'bills'} and every balance in it. This cannot be undone.`}
-          </p>
+        {group.shared ? (
+          <>
+            {/**
+              * Two different acts, kept apart. Leaving tidies your own list
+              * and touches nobody else; deleting for everyone takes the group
+              * off every phone in it. One button used to do whichever the
+              * role said, and an admin tidying up deleted the whole flat.
+              */}
+            <div className="rounded-xl border border-rule px-4 py-4">
+              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
+                Leave this group
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                Takes it off this device. Everyone else keeps it, and your bills stay in
+                it so their balances still add up. The invite link brings you back.
+              </p>
+              {confirming === 'leave' ? (
+                <ConfirmRow
+                  label="Leave"
+                  onCancel={() => setConfirming(null)}
+                  onConfirm={() => remove(false)}
+                />
+              ) : (
+                <Button size="sm" className="mt-4" onClick={() => setConfirming('leave')}>
+                  Leave group
+                </Button>
+              )}
+            </div>
 
-          {confirmingDelete ? (
-            <div className="mt-4 flex gap-2">
-              <Button
-                size="sm"
-                className="flex-1"
-                onClick={() => setConfirmingDelete(false)}
-              >
-                Keep it
-              </Button>
+            {group.owner && (
+              <div className="rounded-xl border border-rule px-4 py-4">
+                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
+                  Delete for everyone
+                </p>
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  {`Removes ${expenseCount} ${expenseCount === 1 ? 'bill' : 'bills'} and every balance from every phone in this group, not only yours. This cannot be undone.`}
+                </p>
+                {confirming === 'everyone' ? (
+                  <ConfirmRow
+                    label="Delete for everyone"
+                    onCancel={() => setConfirming(null)}
+                    onConfirm={() => remove(true)}
+                  />
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    className="mt-4"
+                    onClick={() => setConfirming('everyone')}
+                  >
+                    Delete for everyone
+                  </Button>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="rounded-xl border border-rule px-4 py-4">
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
+              Delete this group
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-muted">
+              {expenseCount === 0
+                ? 'Nothing has been added to it yet.'
+                : `Removes ${expenseCount} ${expenseCount === 1 ? 'bill' : 'bills'} and every balance in it. This cannot be undone.`}
+            </p>
+
+            {confirming === 'local' ? (
+              <ConfirmRow
+                label="Delete for good"
+                onCancel={() => setConfirming(null)}
+                onConfirm={() => remove(false)}
+              />
+            ) : (
               <Button
                 size="sm"
                 variant="danger"
-                className="flex-1"
-                onClick={() => {
-                  deleteGroup(group.id)
-                  onOpenChange(false)
-                  router.push('/app')
-                }}
+                className="mt-4"
+                onClick={() => setConfirming('local')}
               >
-                Delete for good
+                Delete group
               </Button>
-            </div>
-          ) : (
-            <Button
-              size="sm"
-              variant="danger"
-              className="mt-4"
-              onClick={() => setConfirmingDelete(true)}
-            >
-              Delete group
-            </Button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
     </Sheet>
+  )
+}
+
+function ConfirmRow({
+  label,
+  onCancel,
+  onConfirm,
+}: {
+  label: string
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <div className="mt-4 flex gap-2">
+      <Button size="sm" className="flex-1" onClick={onCancel}>
+        Keep it
+      </Button>
+      <Button size="sm" variant="danger" className="flex-1" onClick={onConfirm}>
+        {label}
+      </Button>
+    </div>
   )
 }

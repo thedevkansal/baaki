@@ -135,3 +135,29 @@ describe('reading an export', () => {
     ).toThrow(/No expenses/)
   })
 })
+
+describe('a group spent in more than one currency', () => {
+  it('keeps the currency most bills are in and names the rest', () => {
+    const result = parseSplitwiseCsv(
+      [
+        'Date,Description,Category,Cost,Currency,Alice,Bob',
+        '2026-01-01,Hotel,General,100.00,USD,50.00,-50.00',
+        '2026-01-02,Dinner,General,1000.00,INR,500.00,-500.00',
+        '2026-01-03,Taxi,General,400.00,INR,200.00,-200.00',
+      ].join('\n'),
+    )
+    expect(result.currency).toBe('INR')
+    expect(result.rows.map((r) => r.description)).toEqual(['Dinner', 'Taxi'])
+    expect(result.warnings.some((w) => w.includes('Hotel') && w.includes('USD'))).toBe(true)
+  })
+
+  it('keeps a bill to its date when the export carries a time', () => {
+    const result = parseSplitwiseCsv(
+      [
+        'Date,Description,Category,Cost,Currency,Alice,Bob',
+        '2026-01-02T18:30:00Z,Dinner,General,1000.00,INR,500.00,-500.00',
+      ].join('\n'),
+    )
+    expect(result.rows[0].date).toBe('2026-01-02')
+  })
+})

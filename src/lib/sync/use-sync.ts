@@ -12,6 +12,8 @@ import {
 } from '../store/store'
 import { payloadFor } from './payload'
 import {
+  accountGroups,
+  deleteGroupForEveryone,
   leaveGroup,
   pullGroup,
   removeExpense,
@@ -109,6 +111,8 @@ function send(event: SyncEvent): Promise<{ ok: boolean }> {
       return removeParticipant(event.groupId, event.id)
     case 'group-left':
       return leaveGroup(event.groupId)
+    case 'group-deleted':
+      return deleteGroupForEveryone(event.groupId)
     case 'changed':
       return pushGroup(event.groupId)
   }
@@ -171,10 +175,35 @@ export function useSyncHandler() {
     setSyncHandler(() => void flush())
     const online = () => void flush()
     window.addEventListener('online', online)
-    void flush()
+    void flush().then(restoreAccountGroups)
     return () => {
       setSyncHandler(null)
       window.removeEventListener('online', online)
     }
   }, [])
+}
+
+let restored = false
+
+/**
+ * Bring back the groups a signed-in account holds that this browser does not.
+ *
+ * Once per page load: a new phone, or a browser whose storage was cleared,
+ * signs in and finds its groups where it left them. A group this device left
+ * on purpose is not in the list, because leaving unbinds the account too.
+ */
+async function restoreAccountGroups() {
+  if (restored) return
+  restored = true
+  try {
+    const known = new Set(getState().groups.map((group) => group.id))
+    for (const localId of await accountGroups()) {
+      if (known.has(localId)) continue
+      const result = await pullGroup(localId)
+      if (result.ok && result.payload) applyPulledGroup(result.payload, result.meId)
+    }
+  } catch {
+    // Offline. The next load tries again.
+    restored = false
+  }
 }

@@ -2,7 +2,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { headers } from 'next/headers'
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { getDb, isDatabaseConfigured } from '@/db/client'
 import { deviceId } from '@/lib/auth/device'
 import { canEncryptPaymentIds, decryptPaymentId, encryptPaymentId } from '@/lib/auth/payment-id'
@@ -604,6 +604,8 @@ export async function joinGroup(
         // Recorded now rather than at the next sign-in, so a seat taken while
         // already signed in belongs to the account from the moment it exists.
         userId: mine.userId,
+        // Somebody who left and came back through the link is back.
+        leftAt: null,
       })
       .where(
         and(
@@ -664,6 +666,28 @@ export async function pullGroup(localGroupId: string): Promise<PullResult> {
   const payload = await readGroup(db, group.id, who)
   if (!payload) return { ok: false, message: 'That group could not be read.' }
   return { ok: true, payload, meId: seat.localId }
+}
+
+/**
+ * The groups this account has a seat in, by local id.
+ *
+ * What makes signing in worth it: on a new phone, or after clearing the
+ * browser, these are pulled back down. Without it an account remembered which
+ * groups were yours and had no way to give them back.
+ */
+export async function accountGroups(): Promise<string[]> {
+  if (!isDatabaseConfigured()) return []
+
+  const db = getDb()
+  const userId = await callerUserId(db)
+  if (!userId) return []
+
+  const rows = await db
+    .selectDistinct({ localId: groups.localId })
+    .from(participants)
+    .innerJoin(groups, eq(groups.id, participants.groupId))
+    .where(eq(participants.userId, userId))
+  return rows.map((row) => row.localId)
 }
 
 /** Read a whole group back out, in the shape the device stores it in. */
@@ -1116,13 +1140,17 @@ export async function sendNudge(
 }
 
 /**
- * Leave a shared group, or delete it if it is yours to delete.
+ * Leave a shared group. Everybody else keeps it.
  *
  * Deleting a group on one device used to be silent: the rows stayed in
  * Postgres with the seat still attached, so an account went on collecting
- * groups its owner could no longer see. An admin deleting takes the group with
- * them, since they are the person who made it; anybody else is only leaving,
- * and leaving must not take everyone else's ledger with it.
+ * groups its owner could no longer see. It then went the other way, and any
+ * admin deleting their own copy deleted everyone's. Leaving and deleting for
+ * everyone are now two different things, asked for in two different places.
+ *
+ * Leaving never strands the group. An admin who leaves hands the role to the
+ * longest-standing member if nobody else has it, and the last person to leave
+ * takes the group with them, since nobody is left to see it.
  */
 export async function leaveGroup(
   localGroupId: string,
@@ -1134,27 +1162,100 @@ export async function leaveGroup(
   const group = await serverGroup(db, localGroupId)
   if (!group) return { ok: true }
 
-  const admin = await adminSeat(db, group.id, who)
-  if (admin) {
-    await db.delete(groups).where(eq(groups.id, group.id))
-    return { ok: true }
-  }
-
   const seat = await seatOf(db, group.id, who)
   if (!seat) return { ok: true }
 
-  /**
-   * A seat that is on a bill cannot be deleted, and should not be: their share
-   * would be owed by nobody. Unbinding it instead means the ledger still adds
-   * up and the person simply stops being on this device.
-   */
-  try {
-    await db.delete(participants).where(eq(participants.id, seat.id))
-  } catch {
-    await db
-      .update(participants)
-      .set({ deviceId: null, userId: null, claimedAt: null })
-      .where(eq(participants.id, seat.id))
-  }
+  await db.transaction(async (tx) => {
+    const others = await tx
+      .select({ id: participants.id, role: participants.role })
+      .from(participants)
+      .where(
+        and(
+          eq(participants.groupId, group.id),
+          isNotNull(participants.claimedAt),
+          ne(participants.id, seat.id),
+        ),
+      )
+      .orderBy(asc(participants.claimedAt))
+
+    if (others.length === 0) {
+      await tx.delete(groups).where(eq(groups.id, group.id))
+      return
+    }
+
+    if (seat.role === 'admin' && !others.some((other) => other.role === 'admin')) {
+      await tx
+        .update(participants)
+        .set({ role: 'admin' })
+        .where(eq(participants.id, others[0].id))
+    }
+
+    /**
+     * A seat that is on a bill or a payment cannot be deleted, and should not
+     * be: their share would be owed by nobody. It is unbound instead, and
+     * marked as left, so the ledger still adds up and the name is free for
+     * them to take back through the link.
+     */
+    const [onSomething] = await tx
+      .select({ id: participants.id })
+      .from(participants)
+      .where(
+        and(
+          eq(participants.id, seat.id),
+          or(
+            exists(
+              tx.select().from(expensePayers).where(eq(expensePayers.participantId, seat.id)),
+            ),
+            exists(
+              tx.select().from(expenseShares).where(eq(expenseShares.participantId, seat.id)),
+            ),
+            exists(
+              tx
+                .select()
+                .from(settlements)
+                .where(
+                  or(
+                    eq(settlements.fromParticipantId, seat.id),
+                    eq(settlements.toParticipantId, seat.id),
+                  ),
+                ),
+            ),
+          ),
+        ),
+      )
+      .limit(1)
+
+    if (onSomething) {
+      await tx
+        .update(participants)
+        .set({ deviceId: null, userId: null, claimedAt: null, role: 'member', leftAt: new Date() })
+        .where(eq(participants.id, seat.id))
+    } else {
+      await tx.delete(participants).where(eq(participants.id, seat.id))
+    }
+  })
+  return { ok: true }
+}
+
+/**
+ * Delete a shared group for every member, bills and all.
+ *
+ * Admins only, and asked for explicitly: this is the one action here that
+ * takes data off other people's phones, so it is never a side effect of
+ * tidying up your own list.
+ */
+export async function deleteGroupForEveryone(
+  localGroupId: string,
+): Promise<{ ok: boolean; message?: string }> {
+  if (!isDatabaseConfigured()) return { ok: false }
+
+  const db = getDb()
+  const group = await serverGroup(db, localGroupId)
+  if (!group) return { ok: true }
+
+  const seat = await adminSeat(db, group.id, await caller(db))
+  if (!seat) return { ok: false, message: 'Only an admin can delete a group for everyone.' }
+
+  await db.delete(groups).where(eq(groups.id, group.id))
   return { ok: true }
 }
