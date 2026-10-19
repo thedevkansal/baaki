@@ -2,7 +2,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { headers } from 'next/headers'
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import { getDb, isDatabaseConfigured } from '@/db/client'
 import { deviceId } from '@/lib/auth/device'
 import { canEncryptPaymentIds, decryptPaymentId, encryptPaymentId } from '@/lib/auth/payment-id'
@@ -25,14 +25,17 @@ import {
 import type { GroupPayload, JoinLink, Nudge } from './payload'
 
 type Db = ReturnType<typeof getDb>
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 /**
- * Who is asking, in both forms at once.
+ * A "no" meant for the person asking, as opposed to a failure.
  *
- * Resolved per request rather than per call site, so every check below asks the
- * same question. A seat answers to the device that claimed it and, once it has
- * been adopted, to the account that owns it from any device.
+ * Its message is shown as is. Anything else that goes wrong is logged and
+ * reported generically, because a database error names tables and constraints
+ * that are nobody's business outside the server.
  */
+class Refusal extends Error {}
+
 /**
  * A UPI ID on its way into the database.
  *
@@ -48,6 +51,13 @@ function sealVpa(value: string | null | undefined): string | null {
   return encryptPaymentId(trimmed)
 }
 
+/**
+ * Who is asking, in both forms at once.
+ *
+ * Resolved per request rather than per call site, so every check below asks the
+ * same question. A seat answers to the device that claimed it and, once it has
+ * been adopted, to the account that owns it from any device.
+ */
 async function caller(db: Db): Promise<Caller> {
   return { deviceId: await deviceId(), userId: await callerUserId(db) }
 }
@@ -100,38 +110,54 @@ export async function shareGroup(
   try {
     const seats = await db.transaction(async (tx) => {
       /**
-       * One statement, with a real conflict target. This was
-       * `onConflictDoNothing()` with none, which cannot conflict, so every
-       * share inserted a second empty copy of the group and a later pull could
-       * pick the empty one and report the group as having nothing in it.
+       * Pushing to a group that already exists is something only somebody in
+       * it may do. A group's local id is not a secret: it is in the address
+       * bar of every member's phone. When this check was missing, knowing it
+       * was enough to give yourself an admin seat, rewrite every bill and mark
+       * any payment confirmed.
        */
-      const [row] = await tx
-        .insert(groups)
-        .values({
-          localId: group.id,
-          name: group.name,
-          currency: group.currency,
-          simplify: group.simplify,
-          ownerDeviceId: me,
-          inviteToken: newToken(),
-        })
-        .onConflictDoUpdate({
-          target: groups.localId,
-          // ownerDeviceId and inviteToken are never reassigned: whoever shared
-          // it stays owner, and a link already sent out keeps working.
-          set: {
+      const [existing] = await tx
+        .select({ id: groups.id })
+        .from(groups)
+        .where(eq(groups.localId, group.id))
+        .limit(1)
+
+      let serverGroupId: string
+      const fresh = !existing
+      if (existing) {
+        serverGroupId = existing.id
+        const held = await seatOf(tx, serverGroupId, who)
+        if (!held) throw new Refusal('This device is not in that group.')
+
+        // Currency is fixed once a group is shared: every amount in it is
+        // denominated in it, and changing it would silently reprice them all.
+        await tx
+          .update(groups)
+          .set({ name: group.name, simplify: group.simplify })
+          .where(eq(groups.id, serverGroupId))
+      } else {
+        const [row] = await tx
+          .insert(groups)
+          .values({
+            localId: group.id,
             name: group.name,
             currency: group.currency,
             simplify: group.simplify,
-            // Groups made before this column existed have no owner. The first
-            // device to push after that adopts it; a real owner is never moved.
-            ownerDeviceId: sql`coalesce(${groups.ownerDeviceId}, excluded.owner_device_id)`,
-          },
-        })
-        .returning({ id: groups.id })
+            ownerDeviceId: me,
+            inviteToken: newToken(),
+            createdBy: who.userId,
+          })
+          // Two first shares racing each other: the second one is refused
+          // rather than merged into a group it has not been checked against.
+          .onConflictDoNothing({ target: groups.localId })
+          .returning({ id: groups.id })
+        if (!row) throw new Refusal('That group was just shared. Try again.')
+        serverGroupId = row.id
 
-      if (!row) throw new Error('the group could not be created')
-      const serverGroupId = row.id
+        if (!payload.people.some((person) => person.id === meLocalId)) {
+          throw new Refusal('You are not one of the people in this group.')
+        }
+      }
 
       /**
        * A push may add people. It may not rewrite the ones already there.
@@ -153,9 +179,10 @@ export async function shareGroup(
             localId: person.id,
             displayName: person.name,
             vpaEncrypted: sealVpa(person.vpa),
-            // The sharing device takes its own seat on the spot; everybody
-            // else arrives through the group's invite link.
-            ...(person.id === meLocalId
+            // Whoever shares a group first takes their own seat on the spot,
+            // as its admin. Nobody else ever gets a seat from a push: they
+            // arrive through the invite link, which binds the seat to them.
+            ...(fresh && person.id === meLocalId
               ? {
                   claimedAt: new Date(),
                   deviceId: me,
@@ -167,18 +194,15 @@ export async function shareGroup(
           .onConflictDoNothing()
       }
 
+      const seat = await seatOf(tx, serverGroupId, who)
+      if (!seat) throw new Refusal('This device is not in that group.')
+
       /**
        * The owner may still fix a name nobody has claimed: "p1" was a
        * placeholder for a person who has not turned up, and correcting it to
        * "Priya" before she does is the point of listing people at all.
        */
-      const [seat] = await tx
-        .select({ role: participants.role })
-        .from(participants)
-        .where(and(eq(participants.groupId, serverGroupId), seatMatches(who)))
-        .limit(1)
-
-      if (seat?.role === 'admin') {
+      if (seat.role === 'admin') {
         for (const person of payload.people) {
           if (person.id === meLocalId) continue
           await tx
@@ -199,10 +223,7 @@ export async function shareGroup(
           id: participants.id,
           localId: participants.localId,
           displayName: participants.displayName,
-          claimToken: participants.claimToken,
           claimedAt: participants.claimedAt,
-          deviceId: participants.deviceId,
-          userId: participants.userId,
         })
         .from(participants)
         .where(eq(participants.groupId, serverGroupId))
@@ -217,19 +238,20 @@ export async function shareGroup(
        * server kept whatever it had, and the next pull put it back: a rename
        * that saved locally and then silently reverted seconds later.
        */
-      const mySeat = rows.find(
-        (row) => row.deviceId === me || (who.userId && row.userId === who.userId),
-      )
-      const mine = mySeat && payload.people.find((person) => person.id === mySeat.localId)
-      if (mySeat && mine) {
+      const mine = payload.people.find((person) => person.id === seat.localId)
+      if (mine) {
         await tx
           .update(participants)
           .set({ displayName: mine.name, vpaEncrypted: sealVpa(mine.vpa) })
-          .where(eq(participants.id, mySeat.id))
+          .where(eq(participants.id, seat.id))
       }
 
-
       for (const expense of payload.expenses) {
+        const original = {
+          originalCurrency: expense.original?.currency ?? null,
+          originalMinor: expense.original ? BigInt(expense.original.minor) : null,
+          originalRate: expense.original?.rateToGroupCurrency ?? null,
+        }
         const [row] = await tx
           .insert(expenses)
           .values({
@@ -240,9 +262,8 @@ export async function shareGroup(
             occurredOn: expense.occurredOn,
             splitMode: expense.splitMode,
             currency: group.currency,
-            originalCurrency: expense.original?.currency ?? null,
-            originalMinor: expense.original ? BigInt(expense.original.minor) : null,
-            originalRate: expense.original?.rateToGroupCurrency ?? null,
+            ...original,
+            createdBy: who.userId,
           })
           .onConflictDoUpdate({
             target: [expenses.groupId, expenses.localId],
@@ -257,6 +278,9 @@ export async function shareGroup(
               category: expense.category,
               occurredOn: expense.occurredOn,
               splitMode: expense.splitMode,
+              // An edited foreign bill carries its new amount and rate too,
+              // or the server keeps showing what was first typed.
+              ...original,
             },
           })
           .returning({ id: expenses.id })
@@ -271,26 +295,41 @@ export async function shareGroup(
         await tx.delete(expensePayers).where(eq(expensePayers.expenseId, expenseId))
         await tx.delete(expenseShares).where(eq(expenseShares.expenseId, expenseId))
 
-        for (const p of expense.payers) {
-          const seat = seatByLocal.get(p.personId)
-          if (!seat) throw new Error(`somebody who paid for "${expense.description}" is not in the group`)
-          await tx
-            .insert(expensePayers)
-            .values({ expenseId, participantId: seat, amountMinor: BigInt(p.minor) })
-        }
-        for (const s of expense.shares) {
-          const seat = seatByLocal.get(s.personId)
-          if (!seat) throw new Error(`somebody sharing "${expense.description}" is not in the group`)
-          await tx
-            .insert(expenseShares)
-            .values({ expenseId, participantId: seat, amountMinor: BigInt(s.minor) })
-        }
+        const side = (list: { personId: string; minor: string }[], role: string) =>
+          list.map((entry) => {
+            const participantId = seatByLocal.get(entry.personId)
+            if (!participantId) {
+              throw new Refusal(
+                `Somebody ${role} "${expense.description}" is not in the group.`,
+              )
+            }
+            return { expenseId, participantId, amountMinor: BigInt(entry.minor) }
+          })
+
+        // One statement per side rather than one per person: a push runs once
+        // per change on every phone, and round trips are what it costs.
+        const payerRows = side(expense.payers, 'who paid for')
+        const shareRows = side(expense.shares, 'sharing')
+        if (payerRows.length > 0) await tx.insert(expensePayers).values(payerRows)
+        if (shareRows.length > 0) await tx.insert(expenseShares).values(shareRows)
       }
 
       for (const s of payload.settlements) {
         const from = seatByLocal.get(s.fromId)
         const to = seatByLocal.get(s.toId)
         if (!from || !to) continue
+
+        /**
+         * A payment is the payer's to claim, and only the payee's to answer.
+         *
+         * The first share uploads one device's history as it stands, answers
+         * included, because there was nobody else to give them. After that a
+         * push only carries this seat's own claims, always as proposals: the
+         * status moves through answerSettlement and nowhere else, or a payer
+         * could push "confirmed" and skip the person who was meant to say so.
+         */
+        if (!fresh && from !== seat.id) continue
+
         await tx
           .insert(settlements)
           .values({
@@ -301,22 +340,23 @@ export async function shareGroup(
             amountMinor: BigInt(s.minor),
             currency: group.currency,
             method: s.method,
-            status: s.status,
+            status: fresh ? s.status : 'proposed',
+            initiatedBy: who.userId,
           })
           .onConflictDoUpdate({
             target: [settlements.groupId, settlements.localId],
             /**
              * Only a proposal can still change. Once the payee has confirmed or
-             * disputed, that is the answer, and a push from a device that has
-             * not pulled since must not undo it. This is the one race in the
-             * sync loop that would move money, so it is closed in SQL rather
-             * than by hoping the client pulls first.
+             * disputed, that is the answer, and neither its amount nor its
+             * status moves on a push. This is the one race in the sync loop
+             * that would move money, so it is closed in SQL rather than by
+             * hoping the client pulls first.
              */
-            set: {
-              amountMinor: BigInt(s.minor),
-              status: sql`case when ${settlements.status} = 'proposed'
-                          then excluded.status else ${settlements.status} end`,
-            },
+            set: { amountMinor: BigInt(s.minor), method: s.method },
+            setWhere: and(
+              eq(settlements.status, 'proposed'),
+              eq(settlements.fromParticipantId, seat.id),
+            ),
           })
       }
 
@@ -339,10 +379,9 @@ export async function shareGroup(
       })),
     }
   } catch (error) {
-    return {
-      ok: false,
-      message: error instanceof Error ? error.message : 'The group could not be shared.',
-    }
+    if (error instanceof Refusal) return { ok: false, message: error.message }
+    console.error('shareGroup failed', error)
+    return { ok: false, message: 'The group could not be shared.' }
   }
 }
 
@@ -522,15 +561,14 @@ export async function pullGroup(localGroupId: string): Promise<PullResult> {
     .limit(1)
   if (!group) return { ok: false, message: 'That group is not shared.' }
 
-  const [seat] = await db
-    .select({ localId: participants.localId })
-    .from(participants)
-    .where(and(eq(participants.groupId, group.id), seatMatches(who)))
-    .limit(1)
+  // A group's ledger, names and UPI IDs are for the people in it. The local id
+  // alone is not a credential: it sits in every member's address bar.
+  const seat = await seatOf(db, group.id, who)
+  if (!seat) return { ok: false, message: 'This device is not in that group.' }
 
   const payload = await readGroup(db, group.id, who)
   if (!payload) return { ok: false, message: 'That group could not be read.' }
-  return { ok: true, payload, meId: seat?.localId }
+  return { ok: true, payload, meId: seat.localId }
 }
 
 /** Read a whole group back out, in the shape the device stores it in. */
@@ -659,9 +697,9 @@ async function readGroup(
 }
 
 /** The seat this device holds in a group, or null if it holds none. */
-async function seatOf(db: Db, serverGroupId: string, who: Caller) {
+async function seatOf(db: Db | Tx, serverGroupId: string, who: Caller) {
   const [seat] = await db
-    .select({ id: participants.id, localId: participants.localId })
+    .select({ id: participants.id, localId: participants.localId, role: participants.role })
     .from(participants)
     .where(and(eq(participants.groupId, serverGroupId), seatMatches(who)))
     .limit(1)
@@ -677,32 +715,72 @@ async function serverGroup(db: Db, localGroupId: string) {
   return group ?? null
 }
 
-/** Mark a bill deleted for everyone. Tombstoned, never removed, so a peer that has not pulled cannot bring it back. */
-export async function removeExpense(localGroupId: string, expenseLocalId: string) {
-  if (!isDatabaseConfigured()) return { ok: false as const }
+/**
+ * Mark a bill deleted for everyone. Tombstoned, never removed, so a peer that
+ * has not pulled cannot bring it back.
+ *
+ * Anybody in the group may, as anybody in it may edit a bill: a shared ledger
+ * where only the person who typed a bill can fix it is one people stop using.
+ * Somebody outside it may not, which this used to allow.
+ */
+export async function removeExpense(
+  localGroupId: string,
+  expenseLocalId: string,
+): Promise<{ ok: boolean; message?: string }> {
+  if (!isDatabaseConfigured()) return { ok: false }
   const db = getDb()
   const group = await serverGroup(db, localGroupId)
-  if (!group) return { ok: false as const }
+  if (!group) return { ok: false, message: 'That group is not shared.' }
+
+  const seat = await seatOf(db, group.id, await caller(db))
+  if (!seat) return { ok: false, message: 'This device is not in that group.' }
 
   await db
     .update(expenses)
     .set({ deletedAt: new Date() })
     .where(and(eq(expenses.groupId, group.id), eq(expenses.localId, expenseLocalId)))
-  return { ok: true as const }
+  return { ok: true }
 }
 
-/** Withdraw a payment somebody said they made. Same tombstone rule. */
-export async function removeSettlement(localGroupId: string, settlementLocalId: string) {
-  if (!isDatabaseConfigured()) return { ok: false as const }
+/**
+ * Withdraw a payment. Same tombstone rule.
+ *
+ * Only the two people in it, or an admin. Undoing a confirmed payment moves a
+ * balance back, so it belongs to whoever it moves money between.
+ */
+export async function removeSettlement(
+  localGroupId: string,
+  settlementLocalId: string,
+): Promise<{ ok: boolean; message?: string }> {
+  if (!isDatabaseConfigured()) return { ok: false }
   const db = getDb()
   const group = await serverGroup(db, localGroupId)
-  if (!group) return { ok: false as const }
+  if (!group) return { ok: false, message: 'That group is not shared.' }
 
-  await db
+  const seat = await seatOf(db, group.id, await caller(db))
+  if (!seat) return { ok: false, message: 'This device is not in that group.' }
+
+  const removed = await db
     .update(settlements)
     .set({ deletedAt: new Date() })
-    .where(and(eq(settlements.groupId, group.id), eq(settlements.localId, settlementLocalId)))
-  return { ok: true as const }
+    .where(
+      and(
+        eq(settlements.groupId, group.id),
+        eq(settlements.localId, settlementLocalId),
+        seat.role === 'admin'
+          ? undefined
+          : or(
+              eq(settlements.fromParticipantId, seat.id),
+              eq(settlements.toParticipantId, seat.id),
+            ),
+      ),
+    )
+    .returning({ id: settlements.id })
+
+  if (removed.length === 0) {
+    return { ok: false, message: 'Only the two people in a payment can undo it.' }
+  }
+  return { ok: true }
 }
 
 /**
@@ -724,7 +802,8 @@ export async function answerSettlement(
   const group = await serverGroup(db, localGroupId)
   if (!group) return { ok: false, message: 'That group is not shared.' }
 
-  const seat = await seatOf(db, group.id, await caller(db))
+  const who = await caller(db)
+  const seat = await seatOf(db, group.id, who)
   if (!seat) return { ok: false, message: 'This device is not in that group.' }
 
   const [row] = await db
@@ -741,10 +820,16 @@ export async function answerSettlement(
     return { ok: false, message: 'That payment has already been answered.' }
   }
 
-  await db
+  // Still conditional on being a proposal, so two answers racing each other
+  // cannot both land: the second one matches nothing and is told so.
+  const answered = await db
     .update(settlements)
-    .set({ status: answer, confirmedAt: new Date() })
-    .where(eq(settlements.id, row.id))
+    .set({ status: answer, confirmedAt: new Date(), confirmedBy: who.userId })
+    .where(and(eq(settlements.id, row.id), eq(settlements.status, 'proposed')))
+    .returning({ id: settlements.id })
+  if (answered.length === 0) {
+    return { ok: false, message: 'That payment has already been answered.' }
+  }
   return { ok: true }
 }
 
@@ -788,8 +873,8 @@ export async function reproposeSettlement(
 
   await db
     .update(settlements)
-    .set({ status: 'proposed', confirmedAt: null })
-    .where(eq(settlements.id, row.id))
+    .set({ status: 'proposed', confirmedAt: null, confirmedBy: null })
+    .where(and(eq(settlements.id, row.id), eq(settlements.status, 'disputed')))
   return { ok: true }
 }
 

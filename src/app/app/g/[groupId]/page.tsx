@@ -520,6 +520,10 @@ export default function GroupPage({ params }: PageProps<'/app/g/[groupId]'>) {
                 if (item.kind === 'settlement') {
                   const { settlement } = item
                   const iPaid = settlement.fromId === myId
+                  // The server lets only the two people in a payment, or an
+                  // admin, undo it, so nobody else is offered the button.
+                  const canUndo =
+                    !group.shared || iPaid || settlement.toId === myId || group.owner === true
                   return (
                     <li
                       key={settlement.id}
@@ -543,23 +547,25 @@ export default function GroupPage({ params }: PageProps<'/app/g/[groupId]'>) {
                       <p className="shrink-0 font-mono text-sm tabular-nums text-muted">
                         {formatMoney(money(BigInt(settlement.minor), currency))}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => deleteSettlement(settlement.id)}
-                        aria-label="Undo this settlement"
-                        className="shrink-0 rounded-full p-1.5 text-muted opacity-0 transition-opacity hover:text-neg focus-visible:opacity-100 group-hover:opacity-100"
-                      >
-                        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
-                          <path
-                            d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </button>
+                      {canUndo && (
+                        <button
+                          type="button"
+                          onClick={() => deleteSettlement(settlement.id)}
+                          aria-label="Undo this settlement"
+                          className="shrink-0 rounded-full p-1.5 text-muted opacity-0 transition-opacity hover:text-neg focus-visible:opacity-100 group-hover:opacity-100"
+                        >
+                          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+                            <path
+                              d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        </button>
+                      )}
                     </li>
                   )
                 }
