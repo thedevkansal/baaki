@@ -95,9 +95,82 @@ export function setSyncHandler(fn: ((event: SyncEvent) => void) | null) {
   syncHandler = fn
 }
 
+/**
+ * Writes to shared groups that the server has not acknowledged yet.
+ *
+ * Kept in localStorage beside the state rather than in memory, because a pull
+ * replaces a shared group with the server's copy: a change that was only ever
+ * in a lost request would be thrown away by the next poll, or by the next
+ * visit if the tab was closed offline. The sync layer drains this in order and
+ * the pull refuses to overwrite a group with anything still waiting in it.
+ */
+const OUTBOX_KEY = 'baaki-outbox-v1'
+let outbox: SyncEvent[] | null = null
+
+function loadOutbox(): SyncEvent[] {
+  if (outbox) return outbox
+  try {
+    const raw = localStorage.getItem(OUTBOX_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : []
+    outbox = Array.isArray(parsed) ? (parsed as SyncEvent[]) : []
+  } catch {
+    outbox = []
+  }
+  return outbox
+}
+
+function saveOutbox(next: SyncEvent[]) {
+  outbox = next
+  try {
+    localStorage.setItem(OUTBOX_KEY, JSON.stringify(next))
+  } catch {
+    // Same as the state: the queue still works for this session.
+  }
+}
+
+/** What is still waiting to reach the server, oldest first. */
+export function pendingSync(): readonly SyncEvent[] {
+  return loadOutbox()
+}
+
+/** Drop one event from the queue once the server has answered it. */
+export function settleSync(event: SyncEvent) {
+  const queue = loadOutbox()
+  const index = queue.findIndex(
+    (e) =>
+      e.kind === event.kind &&
+      e.groupId === event.groupId &&
+      ('id' in e ? e.id : null) === ('id' in event ? event.id : null),
+  )
+  if (index >= 0) saveOutbox([...queue.slice(0, index), ...queue.slice(index + 1)])
+}
+
+/**
+ * How many writes each shared group has seen in this session.
+ *
+ * A pull that started before a write and lands after it carries a server copy
+ * that has never heard of that write. Comparing this count across the request
+ * is how the pull knows to throw its answer away instead of the write.
+ */
+const writeCounts = new Map<string, number>()
+
+export function writesTo(groupId: string): number {
+  return writeCounts.get(groupId) ?? 0
+}
+
 function synced(event: SyncEvent) {
   const group = load().groups.find((g) => g.id === event.groupId)
-  if (group?.shared) syncHandler?.(event)
+  if (!group?.shared) return
+
+  writeCounts.set(event.groupId, writesTo(event.groupId) + 1)
+  const queue = loadOutbox()
+  // A push sends the whole group as it is when it goes, so one waiting push
+  // already covers every later change to the same group.
+  const covered =
+    event.kind === 'changed' &&
+    queue.some((e) => e.kind === 'changed' && e.groupId === event.groupId)
+  if (!covered) saveOutbox([...queue, event])
+  syncHandler?.(event)
 }
 
 /**
@@ -718,10 +791,12 @@ export function addDueOccurrences(seriesId: string, dates: string[]): number {
   }))
 
   commit({ ...current, expenses: [...created, ...current.expenses] })
+  synced({ kind: 'changed', groupId: template.groupId })
   return created.length
 }
 
 /** Wipe everything. Offered in settings, never automatic. */
 export function resetEverything() {
   commit(emptyState())
+  saveOutbox([])
 }

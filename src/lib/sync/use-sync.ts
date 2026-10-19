@@ -4,7 +4,10 @@ import { useEffect, useRef } from 'react'
 import {
   applyPulledGroup,
   getState,
+  pendingSync,
   setSyncHandler,
+  settleSync,
+  writesTo,
   type SyncEvent,
 } from '../store/store'
 import { payloadFor } from './payload'
@@ -29,8 +32,9 @@ const POLL_MS = 20_000
  * infrastructure. A hidden tab polls not at all.
  *
  * Pull is a replace, because for a shared group the server is the authority.
- * That is only safe because every local write pushes first, so there is never
- * an unsent change for a pull to discard.
+ * That is only safe when nothing local is still on its way up, so a pull first
+ * drains the outbox, and is thrown away if anything for this group is still
+ * waiting or if a write landed while it was in flight.
  */
 export function useGroupSync(groupId: string, shared: boolean) {
   const busy = useRef(false)
@@ -44,10 +48,15 @@ export function useGroupSync(groupId: string, shared: boolean) {
       if (busy.current || document.visibilityState !== 'visible') return
       busy.current = true
       try {
+        await flush()
+        if (hasPending(groupId)) return
+
+        const before = writesTo(groupId)
         const result = await pullGroup(groupId)
-        if (live && result.ok && result.payload) {
-          applyPulledGroup(result.payload, result.meId)
-        }
+        if (!live || writesTo(groupId) !== before || hasPending(groupId)) return
+        if (result.ok && result.payload) applyPulledGroup(result.payload, result.meId)
+      } catch {
+        // Offline. The next poll tries again, and nothing local was touched.
       } finally {
         busy.current = false
       }
@@ -68,54 +77,104 @@ export function useGroupSync(groupId: string, shared: boolean) {
   }, [groupId, shared])
 }
 
-/**
- * Send this device's copy of a group up after a local change.
- *
- * Upserts only. It never deletes and never downgrades a confirmed payment, so
- * a device that has not pulled in a while cannot undo somebody else's work by
- * pushing; deletions travel as their own operations instead.
- */
-export async function pushGroup(groupId: string) {
-  const state = getState()
-  const group = state.groups.find((g) => g.id === groupId)
-  if (!group?.shared) return
-
-  const payload = payloadFor(state, groupId)
-  if (payload) await shareGroup(payload, group.meId ?? state.meId)
+function hasPending(groupId: string): boolean {
+  return pendingSync().some((event) => event.groupId === groupId)
 }
 
 /**
- * Send local writes up as they happen.
+ * Send this device's copy of a group up.
  *
- * Registered once for the whole app rather than per group, so a write still
- * reaches the server when it happens on a screen that is not the group page.
- * Deletions go as their own operation because a push only ever upserts: a
- * device that has not pulled recently must not be able to remove rows it
- * simply has not heard about yet.
+ * Upserts only. It never deletes and never moves a payment's status, so a
+ * device that has not pulled in a while cannot undo somebody else's work by
+ * pushing; deletions travel as their own operations instead.
+ */
+async function pushGroup(groupId: string): Promise<{ ok: boolean }> {
+  const state = getState()
+  const group = state.groups.find((g) => g.id === groupId)
+  // Gone or never shared: there is nothing left to send.
+  if (!group?.shared) return { ok: true }
+
+  const payload = payloadFor(state, groupId)
+  if (!payload) return { ok: true }
+  return shareGroup(payload, group.meId ?? state.meId)
+}
+
+function send(event: SyncEvent): Promise<{ ok: boolean }> {
+  switch (event.kind) {
+    case 'expense-deleted':
+      return removeExpense(event.groupId, event.id)
+    case 'settlement-deleted':
+      return removeSettlement(event.groupId, event.id)
+    case 'person-removed':
+      return removeParticipant(event.groupId, event.id)
+    case 'group-left':
+      return leaveGroup(event.groupId)
+    case 'changed':
+      return pushGroup(event.groupId)
+  }
+}
+
+let draining: Promise<void> | null = null
+
+/**
+ * Failures per queued event while the browser says it is online. A server
+ * that keeps erroring on one event must not hold every later write hostage.
+ */
+const failures = new Map<string, number>()
+const GIVE_UP_AFTER = 5
+
+/**
+ * Send whatever is waiting, oldest first, one at a time.
+ *
+ * In order because a delete and a push about the same group are not
+ * independent. A request that throws is a network failure and stops the
+ * drain with the event still queued, to be retried on the next pull, focus
+ * or reconnect. A request the server answers, yes or no, is done: a refusal
+ * will not become a yes by asking again, and the next pull shows the truth.
+ */
+export function flush(): Promise<void> {
+  draining ??= (async () => {
+    try {
+      for (;;) {
+        const [next] = pendingSync()
+        if (!next) return
+        try {
+          await send(next)
+        } catch (error) {
+          if (!navigator.onLine) throw error
+          const key = JSON.stringify(next)
+          const count = (failures.get(key) ?? 0) + 1
+          failures.set(key, count)
+          if (count < GIVE_UP_AFTER) throw error
+          failures.delete(key)
+        }
+        settleSync(next)
+      }
+    } catch {
+      // Offline, or a failure worth one more try. Left queued.
+    } finally {
+      draining = null
+    }
+  })()
+  return draining
+}
+
+/**
+ * Send local writes up as they happen, from any screen.
+ *
+ * Mounted once around the app rather than per group, so a rename made on the
+ * groups page reaches every shared group it touches, and so a queue left by a
+ * closed tab is drained the next time the app opens.
  */
 export function useSyncHandler() {
   useEffect(() => {
-    const handle = (event: SyncEvent) => {
-      void (async () => {
-        try {
-          if (event.kind === 'expense-deleted') {
-            await removeExpense(event.groupId, event.id)
-          } else if (event.kind === 'settlement-deleted') {
-            await removeSettlement(event.groupId, event.id)
-          } else if (event.kind === 'person-removed') {
-            await removeParticipant(event.groupId, event.id)
-          } else if (event.kind === 'group-left') {
-            await leaveGroup(event.groupId)
-          } else {
-            await pushGroup(event.groupId)
-          }
-        } catch {
-          // Offline, or the server said no. The write is already local, and the
-          // next pull reconciles. Losing a sync is not losing the bill.
-        }
-      })()
+    setSyncHandler(() => void flush())
+    const online = () => void flush()
+    window.addEventListener('online', online)
+    void flush()
+    return () => {
+      setSyncHandler(null)
+      window.removeEventListener('online', online)
     }
-    setSyncHandler(handle)
-    return () => setSyncHandler(null)
   }, [])
 }

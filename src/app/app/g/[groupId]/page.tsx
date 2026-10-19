@@ -24,7 +24,7 @@ import {
   setSettlementStatus,
 } from '@/lib/store/store'
 import { personIdOf, useGroupLedger } from '@/lib/store/use-store'
-import { useGroupSync, useSyncHandler } from '@/lib/sync/use-sync'
+import { useGroupSync } from '@/lib/sync/use-sync'
 import { answerSettlement, reproposeSettlement } from '@/lib/sync/actions'
 import type { Person } from '@/lib/store/types'
 
@@ -51,7 +51,6 @@ export default function GroupPage({ params }: PageProps<'/app/g/[groupId]'>) {
   const { group, members, me, myId, expenses, settlements, yourNet, yourSplit } = ledger
 
   // Above the not-found return: hooks run in the same order on every render.
-  useSyncHandler()
   useGroupSync(groupId, Boolean(group?.shared))
 
   if (!group) {

@@ -5,6 +5,7 @@ import {
   char,
   date,
   index,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -206,6 +207,15 @@ export const expenses = pgTable(
     originalMinor: minor('original_minor'),
     /** The rate used, captured at entry and never re-applied afterwards. */
     originalRate: text('original_rate'),
+    /**
+     * What was typed into the split fields, keyed by person local id, so a
+     * reopened bill shows "60% / 40%" rather than the amounts that came out.
+     */
+    splitValues: jsonb('split_values').$type<Record<string, string>>(),
+    /** Set on the first bill of a series. */
+    repeat: text('repeat', { enum: ['weekly', 'monthly'] }),
+    /** The local id of the bill this one repeats. */
+    repeatOf: text('repeat_of'),
     localId: localId(),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),

@@ -430,3 +430,27 @@ describe('the invite link', () => {
     expect((await actions.inviteLink(payload.group.id)).ok).toBe(false)
   })
 })
+
+describe('a pull gives back everything a push sent', () => {
+  it('keeps the foreign amount, the typed split and the repeat', async () => {
+    const payload = trip()
+    const bill = payload.expenses[0]
+    bill.splitMode = 'percent'
+    bill.splitValues = { [payload.ownerId]: '50', [payload.friendId]: '50' }
+    bill.repeat = 'monthly'
+    bill.original = { currency: 'USD', minor: '1136', rateToGroupCurrency: '88' }
+    await actions.shareGroup(payload, payload.ownerId)
+
+    const pulled = await actions.pullGroup(payload.group.id)
+    const back = pulled.payload!.expenses[0]
+    expect(back.splitValues).toEqual(bill.splitValues)
+    expect(back.repeat).toBe('monthly')
+    expect(back.original).toEqual(bill.original)
+
+    // And an edit to the foreign amount lands, rather than the first one typed.
+    bill.original = { currency: 'USD', minor: '2000', rateToGroupCurrency: '50' }
+    await actions.shareGroup(payload, payload.ownerId)
+    const again = await actions.pullGroup(payload.group.id)
+    expect(again.payload!.expenses[0].original?.minor).toBe('2000')
+  })
+})

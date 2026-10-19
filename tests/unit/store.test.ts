@@ -24,6 +24,9 @@ const {
   applyPulledGroup,
   setPersonVpa,
   setSyncHandler,
+  pendingSync,
+  settleSync,
+  writesTo,
   addExpense,
   addPerson,
   createGroup,
@@ -333,6 +336,61 @@ describe('what reaches the server', () => {
     renamePerson(me, 'Dev')
     setSyncHandler(null)
     expect(seen).toHaveLength(0)
+  })
+})
+
+describe('the outbox', () => {
+  /** A group of two, shared the way a pull leaves it. */
+  function sharedFlat() {
+    const me = getState().meId
+    const priya = addPerson('Priya').id
+    const group = createGroup('Flat', INR, [me, priya])
+    applyPulledGroup({
+      group: { ...group, shared: {} },
+      people: [
+        { id: me, name: 'You' },
+        { id: priya, name: 'Priya' },
+      ],
+      expenses: [],
+      settlements: [],
+    })
+    return { me, priya, group }
+  }
+
+  it('keeps writes to a shared group, in storage, until they are settled', () => {
+    const { me, priya, group } = sharedFlat()
+    equalBill(group.id, 'Wifi', me, '1000', [me, priya])
+
+    const raw = JSON.parse(localStorage.getItem('baaki-outbox-v1')!)
+    expect(raw).toEqual([{ kind: 'changed', groupId: group.id }])
+
+    settleSync(pendingSync()[0])
+    expect(pendingSync()).toHaveLength(0)
+  })
+
+  it('needs one push however many changes are waiting', () => {
+    const { me, priya, group } = sharedFlat()
+    equalBill(group.id, 'Wifi', me, '1000', [me, priya])
+    equalBill(group.id, 'Power', priya, '2000', [me, priya])
+    renamePerson(me, 'Dev')
+    expect(pendingSync()).toHaveLength(1)
+    expect(writesTo(group.id)).toBe(3)
+  })
+
+  it('keeps a delete and the push around it in order', () => {
+    const { me, priya, group } = sharedFlat()
+    const bill = equalBill(group.id, 'Wifi', me, '1000', [me, priya])
+    deleteExpense(bill.id)
+    expect(pendingSync().map((e) => e.kind)).toEqual(['changed', 'expense-deleted'])
+  })
+
+  it('sends repeats of a shared bill when they are added', () => {
+    const { me, priya, group } = sharedFlat()
+    const rent = equalBill(group.id, 'Rent', me, '1000', [me, priya])
+    settleSync(pendingSync()[0])
+
+    addDueOccurrences(rent.id, ['2026-10-01'])
+    expect(pendingSync()).toEqual([{ kind: 'changed', groupId: group.id }])
   })
 })
 

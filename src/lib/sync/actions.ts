@@ -264,10 +264,15 @@ export async function shareGroup(
       }
 
       for (const expense of payload.expenses) {
-        const original = {
+        // Everything else the device knows about the bill. A pull replaces
+        // the local copy, so a field left out here is a field lost there.
+        const detail = {
           originalCurrency: expense.original?.currency ?? null,
           originalMinor: expense.original ? BigInt(expense.original.minor) : null,
           originalRate: expense.original?.rateToGroupCurrency ?? null,
+          splitValues: expense.splitValues ?? null,
+          repeat: expense.repeat ?? null,
+          repeatOf: expense.repeatOf ?? null,
         }
         const [row] = await tx
           .insert(expenses)
@@ -279,7 +284,7 @@ export async function shareGroup(
             occurredOn: expense.occurredOn,
             splitMode: expense.splitMode,
             currency: group.currency,
-            ...original,
+            ...detail,
             createdBy: who.userId,
           })
           .onConflictDoUpdate({
@@ -297,7 +302,7 @@ export async function shareGroup(
               splitMode: expense.splitMode,
               // An edited foreign bill carries its new amount and rate too,
               // or the server keeps showing what was first typed.
-              ...original,
+              ...detail,
             },
           })
           .returning({ id: expenses.id })
@@ -759,6 +764,18 @@ async function readGroup(
       category: bill.category,
       occurredOn: bill.occurredOn,
       splitMode: bill.splitMode as GroupPayload['expenses'][number]['splitMode'],
+      ...(bill.splitValues ? { splitValues: bill.splitValues } : {}),
+      ...(bill.repeat ? { repeat: bill.repeat } : {}),
+      ...(bill.repeatOf ? { repeatOf: bill.repeatOf } : {}),
+      ...(bill.originalCurrency && bill.originalMinor !== null && bill.originalRate
+        ? {
+            original: {
+              currency: bill.originalCurrency,
+              minor: bill.originalMinor.toString(),
+              rateToGroupCurrency: bill.originalRate,
+            },
+          }
+        : {}),
       payers: payers
         .filter((p) => p.expenseId === bill.id)
         .map((p) => ({
