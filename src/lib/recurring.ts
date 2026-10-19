@@ -69,13 +69,17 @@ export function dueOccurrences(
   const already = new Set(existing)
   const due: string[] = []
 
+  /**
+   * `limit` caps what is offered, not how far back is looked. Counting every
+   * step, entered ones included, meant a weekly bill went quiet for good after
+   * its 24th week: every later call walked the same 24 dates, found them all
+   * entered, and stopped. The step cap is only a backstop against a nonsense
+   * anchor, a century of weeks.
+   */
   let cursor = nextDate(anchor, repeat)
-  let guard = 0
-
-  while (cursor <= today && guard < limit) {
+  for (let step = 0; cursor <= today && due.length < limit && step < 5_200; step += 1) {
     if (!already.has(cursor)) due.push(cursor)
     cursor = nextDate(cursor, repeat)
-    guard += 1
   }
 
   return due

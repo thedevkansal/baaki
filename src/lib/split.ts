@@ -104,6 +104,9 @@ export function buildShares(
           return { shares: empty, error: 'Percentages must be numbers.' }
         }
       }
+      if (weights.some((w) => w < 0n)) {
+        return { shares: empty, error: 'Percentages cannot be negative.' }
+      }
       const totalPercent = weights.reduce((a, b) => a + b, 0n)
       if (totalPercent !== 10_000n) {
         return {

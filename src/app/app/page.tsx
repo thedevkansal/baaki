@@ -51,8 +51,15 @@ export default function GroupsPage() {
   const myVpa = vpaDraft ?? storedVpa
   const myVpaLooksWrong = myVpa.trim() !== '' && !isValidVpa(myVpa.trim())
   const profileDirty = myName.trim() !== storedName || myVpa.trim() !== storedVpa
-  const overall = summaries.reduce((acc, s) => add(acc, s.yourNet), zero('INR'))
+  /**
+   * One total only when every group is in rupees. Adding a USD balance to an
+   * INR one is not a number, and `add` says so by throwing, which is how one
+   * dollar group used to take the whole page down.
+   */
   const sameCurrency = summaries.every((s) => s.group.currency === 'INR')
+  const overall = sameCurrency
+    ? summaries.reduce((acc, s) => add(acc, s.yourNet), zero('INR'))
+    : zero('INR')
 
   const submit = () => {
     if (myName.trim()) setMyName(myName.trim())

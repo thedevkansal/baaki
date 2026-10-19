@@ -78,6 +78,11 @@ describe('percent', () => {
     const r = buildShares(fromMajor('1000', INR), 'percent', people(['50', '40']))
     expect(r.error).toMatch(/90\.00%, not 100%/)
   })
+
+  it('refuses a negative percentage instead of throwing', () => {
+    const r = buildShares(fromMajor('1000', INR), 'percent', people(['-10', '110']))
+    expect(r.error).toMatch(/negative/)
+  })
 })
 
 describe('exact', () => {

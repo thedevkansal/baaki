@@ -85,3 +85,19 @@ describe('describing what is due', () => {
     expect(describeDue(2, 'weekly')).toBe('2 weeks are due')
   })
 })
+
+describe('a series that has run a long time', () => {
+  it('keeps offering weeks after the first 24 are entered', () => {
+    const first = dueOccurrences('2026-01-01', 'weekly', ['2026-01-01'], '2026-10-19')
+    expect(first).toHaveLength(24)
+
+    const next = dueOccurrences(
+      '2026-01-01',
+      'weekly',
+      ['2026-01-01', ...first],
+      '2026-10-19',
+    )
+    expect(next.length).toBeGreaterThan(0)
+    expect(next[0] > first[first.length - 1]).toBe(true)
+  })
+})
