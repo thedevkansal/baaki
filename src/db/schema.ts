@@ -94,9 +94,9 @@ export const groups = pgTable(
   currency: char('currency', { length: 3 }).notNull().default('INR'),
   simplify: boolean('simplify').notNull().default(true),
   /**
-   * The device that first shared this group. Re-issuing somebody's join link
-   * releases their seat, so it has to be one person's call rather than any
-   * member's, or Rahul could reset your seat and take it.
+   * The device that first shared this group. Kept as a record of who started
+   * it; what anybody may do is decided by the role on their seat, so that
+   * losing this phone does not lose the only person who can run the group.
    */
   ownerDeviceId: text('owner_device_id'),
   /**
@@ -161,18 +161,23 @@ export const participants = pgTable(
       .default('member'),
     localId: localId(),
     /**
-     * The secret in this person's join link. One token per seat rather than one
-     * per group, so a link says who you are as well as which group, and so a
-     * leaked link costs exactly one seat.
+     * Unused. From when every seat had its own join link; the group's
+     * `inviteToken` replaced it. Left in place rather than dropped, because
+     * dropping a column cannot be taken back, and nothing reads or writes it.
      */
     claimToken: text('claim_token').unique(),
     claimedAt: timestamp('claimed_at', { withTimezone: true }),
     /**
-     * The device that claimed the seat. No accounts yet, so this is the whole
-     * of identity: a random id the browser keeps in a cookie. Being able to say
-     * "somebody already claimed this" is the point.
+     * The device that claimed the seat: a random id the browser keeps in a
+     * cookie. With no account this is the whole of identity, and a seat keeps
+     * answering to it after an account adopts it through user_id.
      */
     deviceId: text('device_id'),
+    /**
+     * When the person in this seat left the group. Set instead of deleting a
+     * seat that is on bills, which has to stay so the ledger adds up; cleared
+     * if they come back through the link.
+     */
     leftAt: timestamp('left_at', { withTimezone: true }),
     createdAt: createdAt(),
   },

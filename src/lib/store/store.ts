@@ -9,12 +9,11 @@ const STORAGE_KEY = 'baaki-state-v1'
 /**
  * A single client-side store, kept in localStorage.
  *
- * This is deliberately behind one narrow surface. When Postgres and auth land,
- * the reads and writes below get a server implementation and nothing in the UI
- * has to change - the shape of the data is already the shape of the schema.
- *
- * Until then: one device, no account, no network. Which is enough to actually
- * use the thing.
+ * Every group lives here first, with no account and no network. A shared group
+ * is the same data mirrored to Postgres: writes land here, are queued in the
+ * outbox below, and reach the server through lib/sync; the server's copy comes
+ * back by replacing this one. The shape of the data is the shape of the
+ * schema, so the UI never has to know which kind of group it is drawing.
  */
 
 function emptyState(): AppState {
@@ -592,13 +591,6 @@ export function importGroup(input: {
 }
 
 /**
- * A worked example, so an empty app can be judged on something.
- *
- * Real amounts, an uneven split, a bill somebody else paid and one in another
- * currency: enough that the balances, the charts and the settle flow all have
- * something to show without anyone having to type for five minutes first.
- */
-/**
  * Replace this device's copy of one group with the server's.
  *
  * The server is authoritative for a shared group, so this is a replace rather
@@ -679,6 +671,13 @@ export function markShared(groupId: string) {
   })
 }
 
+/**
+ * A worked example, so an empty app can be judged on something.
+ *
+ * Real amounts, an uneven split, a bill somebody else paid and one in another
+ * currency: enough that the balances, the charts and the settle flow all have
+ * something to show without anyone having to type for five minutes first.
+ */
 export function seedSampleGroup(): Group {
   const current = load()
   const priya = { id: newId('p'), name: 'Priya' }

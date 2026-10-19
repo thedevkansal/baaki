@@ -7,8 +7,11 @@ import { createServerClient } from '@supabase/ssr'
  * Supabase access tokens are short lived, and only a response can set the
  * refreshed cookies. Without this, a signed-in person quietly becomes signed
  * out an hour later and every seat they own stops answering to them.
+ *
+ * `proxy` is what Next 16 calls middleware; the old file name still ran, as a
+ * deprecated convention.
  */
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const response = NextResponse.next({ request })
 
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL) return response

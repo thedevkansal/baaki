@@ -2,7 +2,8 @@ import { Amount } from '@/components/ui/amount'
 import { fromMajor, money } from '@/lib/money'
 import { BeamDemo } from './beam-demo'
 
-export const metadata = { title: 'Specimen' }
+/** The design system on one page, for working on it. Not for search engines. */
+export const metadata = { title: 'Specimen', robots: { index: false, follow: false } }
 
 const SWATCHES = [
   ['paper', 'bg-paper'],

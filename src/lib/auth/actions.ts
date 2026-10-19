@@ -4,7 +4,6 @@ import { redirect } from 'next/navigation'
 import { getDb, isDatabaseConfigured } from '@/db/client'
 import { supabaseServer } from './server'
 import { callerUserId } from './identity'
-import { existingDeviceId } from './device'
 import { eq } from 'drizzle-orm'
 import { participants, users } from '@/db/schema'
 
@@ -59,9 +58,4 @@ export async function signOut() {
   const supabase = await supabaseServer()
   await supabase.auth.signOut()
   redirect('/app')
-}
-
-/** Whether this browser has ever been given a device identity. */
-export async function hasDeviceIdentity(): Promise<boolean> {
-  return (await existingDeviceId()) !== null
 }

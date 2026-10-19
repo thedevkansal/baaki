@@ -8,6 +8,13 @@ import { money, type Money } from '../lib/money'
  * The data layer, written against Drizzle's database interface rather than a
  * concrete driver, so the same functions run on Postgres in production and on
  * an in-process Postgres in the tests. There is no mock anywhere.
+ *
+ * The app's own reads and writes go through lib/sync/actions, which add the
+ * "who is asking" checks these deliberately leave out. What lives here is the
+ * plain ledger round trip: rows in, the same balances out. The tests hold the
+ * schema and the TypeScript ledger to each other through it, and a future
+ * server-side feature that needs balances (a reminder, an emailed summary)
+ * should start from loadGroupLedger rather than derive them again.
  */
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>
 
@@ -149,6 +156,7 @@ export async function proposeSettlement(
       amountMinor: input.minor,
       currency: input.currency,
       method: input.method ?? 'other',
+      initiatedBy: input.initiatedBy,
     })
     .returning()
   return settlement
@@ -227,10 +235,11 @@ export async function loadGroupLedger(
     .innerJoin(schema.expenses, eq(schema.expenses.id, schema.expenseShares.expenseId))
     .where(eq(schema.expenses.groupId, groupId))
 
+  // A withdrawn payment is tombstoned, not removed, and must not count.
   const settlementRows = await db
     .select()
     .from(schema.settlements)
-    .where(eq(schema.settlements.groupId, groupId))
+    .where(and(eq(schema.settlements.groupId, groupId), isNull(schema.settlements.deletedAt)))
 
   const group_ = group
   const bucket = (rows: typeof payerRows) => {

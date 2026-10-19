@@ -5,7 +5,7 @@ import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { useDismiss } from '@/lib/use-dismiss'
-import { supabaseBrowser } from '@/lib/auth/client'
+import { isAuthConfigured, supabaseBrowser } from '@/lib/auth/client'
 import { currentAccount, signOut, type Account } from '@/lib/auth/actions'
 
 /**
@@ -50,6 +50,9 @@ export function AuthButton() {
   if (!account) return null
 
   if (!account.signedIn) {
+    // A deployment with no Supabase project has nothing to sign in to, and a
+    // button that opens Google to an error is worse than no button.
+    if (!isAuthConfigured) return null
     return (
       <button
         type="button"
