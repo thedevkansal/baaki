@@ -1,0 +1,29 @@
+name: Keep database awake
+
+# Supabase pauses a free project that sees only a few queries a week, and
+# Vercel's Hobby cron in vercel.json can fire at most once a day. This calls
+# the same /api/keepalive route every six hours so the database sees a real
+# read several times a day.
+#
+# Needs the CRON_SECRET repository secret, set to the same value as on Vercel.
+# GitHub turns scheduled workflows off after 60 days with no commits; the
+# Vercel cron still runs if that happens.
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read one row through the app
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 20 --retry-all-errors --max-time 30 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            https://baaki.live/api/keepalive
