@@ -52,7 +52,7 @@ commit; all must pass, and the test count must not drop.
       its outbox move to `core` (the React hooks can live in core too: React is a peer dependency of
       both apps, but keep `document`/`window` out). The store tests keep passing with the in-memory
       storage they already use.
-- [ ] **1.5 Server layer.** Move the logic out of `lib/sync/actions.ts` into plain server functions
+- [x] **1.5 Server layer.** Move the logic out of `lib/sync/actions.ts` into plain server functions
       (`apps/web/src/server/sync/*`) that take the caller explicitly
       (`fn(db, caller, input)`). The `'use server'` file becomes thin wrappers that resolve the
       caller from cookies and call them. `tests/db/sync.test.ts` must pass unchanged in intent.
@@ -175,3 +175,10 @@ commit; all must pass, and the test count must not drop.
   the monorepo root, since a nested checkout (git worktree) has two lockfiles to guess between.
   Root `npm test` / `typecheck` / `lint` run every workspace (`--workspaces --if-present`), not
   only `apps/web`, so core and mobile are checked by the same three commands.
+- 2026-10-23 (1.5): the server functions live in `apps/web/src/server/sync/` (`share`, `invite`,
+  `pull`, `groups`, `settlements`, `people`, with shared helpers in `seats`), each called as
+  `fn(db, caller, ...args)`; invite-building ones also take `origin`, and `accountGroups` takes
+  only the user id. `actions.ts` keeps its exports and signatures and resolves the caller from
+  cookies. Argument-only checks (`refusePayload`, `refuseJoin`, the database check) still run
+  before the caller is resolved; the group lookup in the other actions now runs after it, which
+  changes no answer, only when a device cookie is first minted.

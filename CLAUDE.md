@@ -33,19 +33,22 @@ workspaces (`npm test` runs every workspace's tests). Env files live in `apps/we
 - `src/lib/money.ts`, `split.ts`, `fx.ts`, `ledger/*` – the money core. Pure, heavily tested.
 - `src/lib/store/*` – the localStorage store (`baaki-state-v1`) and the sync outbox
   (`baaki-outbox-v1`). The UI reads it with `useSyncExternalStore`.
-- `src/lib/sync/actions.ts` – every server action that touches shared data. **This file is the
-  whole permission layer.** `validate.ts` is the zod schema for pushes.
+- `src/server/sync/*` – every read and write of shared data as plain server functions,
+  `fn(db, caller, ...args)`. **This is the whole permission layer.** They never read cookies or
+  headers; whoever calls them says who is asking.
+- `src/lib/sync/actions.ts` – the web's server actions: thin wrappers that resolve the caller
+  from cookies and call `src/server/sync`. `validate.ts` is the zod schema for pushes.
 - `src/lib/sync/use-sync.ts` – outbox drain, polling pull, account restore. Mounted once by
   `components/app/sync-runner.tsx` in the `/app` layout.
 - `src/lib/auth/*` – device cookie, Supabase session, identity, AES-256-GCM for UPI IDs.
 - `src/db/schema.ts` – Drizzle schema. `queries.ts` is a plain ledger round trip used by the
   tests (and the place to start for any server-side feature that needs balances); the app's
-  own access goes through `sync/actions.ts`.
+  own access goes through `src/server/sync`.
 - `drizzle/` – SQL migrations. Hand-annotated after generating; 0001 installs the deferred
   trigger that refuses unbalanced bills, 0013 locks the Supabase Data API out.
 - `tests/unit`, `tests/property`, `tests/db` – `tests/db/sync.test.ts` runs the real server
   actions against PGlite with only "who is asking" mocked; extend it for any change to
-  `actions.ts`.
+  `src/server/sync` or `actions.ts`.
 
 ## How data moves
 

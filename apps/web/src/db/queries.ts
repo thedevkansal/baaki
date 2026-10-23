@@ -9,7 +9,7 @@ import { money, type Money } from '../lib/money'
  * concrete driver, so the same functions run on Postgres in production and on
  * an in-process Postgres in the tests. There is no mock anywhere.
  *
- * The app's own reads and writes go through lib/sync/actions, which add the
+ * The app's own reads and writes go through src/server/sync, which add the
  * "who is asking" checks these deliberately leave out. What lives here is the
  * plain ledger round trip: rows in, the same balances out. The tests hold the
  * schema and the TypeScript ledger to each other through it, and a future
