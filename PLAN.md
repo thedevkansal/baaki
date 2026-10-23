@@ -96,13 +96,13 @@ commit; all must pass, and the test count must not drop.
 
 ## Phase 2 — Expo app MVP (Android)
 
-- [ ] **2.1 Scaffold** `apps/mobile` with the current Expo SDK (56 or newer; check the changelog),
+- [x] **2.1 Scaffold** `apps/mobile` with the current Expo SDK (56 or newer; check the changelog),
       Expo Router, TypeScript, New Architecture. Package/app id `live.baaki.app`. Runs in Expo Go or
       a dev build on an Android device or emulator.
-- [ ] **2.2 Hermes checks** (write tiny tests or a debug screen): `BigInt` arithmetic, `formatMoney`
+- [x] **2.2 Hermes checks** (write tiny tests or a debug screen): `BigInt` arithmetic, `formatMoney`
       (it feeds a decimal string to `Intl.NumberFormat`; confirm Hermes formats it exactly, or add a
       core-side formatter), `crypto.randomUUID` (use `expo-crypto` if missing).
-- [ ] **2.3 Storage.** `react-native-mmkv` (synchronous, fits `StorageLike`) for state and outbox;
+- [x] **2.3 Storage.** `react-native-mmkv` (synchronous, fits `StorageLike`) for state and outbox;
       `expo-secure-store` for the device secret and Supabase session.
 - [ ] **2.4 Design system.** NativeWind with the web's tokens (`src/styles/tokens.css`): paper, ink,
       teal (owed to you), plum (you owe). Fonts: Bricolage Grotesque, Schibsted Grotesk, IBM Plex
@@ -231,3 +231,62 @@ commit; all must pass, and the test count must not drop.
   and network failures, so the engine keeps those queued. The answer types (`Answer`,
   `ShareResult`, `PullResult`, `InvitePreview`, `JoinInput`) moved to
   `@baaki/core/sync/results`; the server functions re-export them, so there is one definition.
+- 2026-10-23 (2.1): Expo SDK 58 (`expo` 58.0.17, React Native 0.88.0, `expo-router` 58.0.25,
+  New Architecture and Hermes by default). React Native 0.88 has a peer dependency on
+  `react@^19.3.0` and the SDK bundles exactly 19.3.0, so the web moved from `react`/`react-dom`
+  19.2.8 to **19.3.0** (exact, both apps) rather than nesting a second React; Next 16.3.4 accepts
+  `^19.0.0`. One copy of `react` and `@types/react` (19.3.0) is hoisted, and the web's tests,
+  typecheck and build pass on it. Keep the two apps' `react` pins identical on every upgrade:
+  bump them together, to whatever the next SDK's `bundledNativeModules.json` lists.
+- 2026-10-23 (2.1): No `metro.config.js`: `expo/metro-config`'s `getDefaultConfig` detects the
+  npm workspace by itself (watch folders = the root `node_modules` plus each workspace;
+  resolver paths = `apps/mobile/node_modules`, then the root). `npx expo export --platform android`
+  bundles to Hermes bytecode with no device. Lint is `eslint-config-expo/flat` set up by hand in
+  `apps/mobile/eslint.config.js` (each app lints only its own folder). The mobile app keeps
+  TypeScript 6 (the SDK template's), nested in `apps/mobile/node_modules`; the web stays on 5.
+  `react-native-gesture-handler`, `-reanimated` and `-worklets` are direct dependencies pinned to
+  the SDK's versions, because `expo-router`'s drawer pulls them in anyway and npm would otherwise
+  pick versions the SDK has not been tested with. No icon or splash yet; the default is used.
+- 2026-10-23 (2.2): The engine checks live in `apps/mobile/src/lib/hermes-checks.ts` and run on
+  the device from the dev-only debug screen (`/debug`, linked from home in development builds).
+  They pass on Node, which only proves the expected values; **the real Hermes result has to be
+  read off a device or emulator by the owner** (a dev build, then "Engine checks" on the home
+  screen). They cover BigInt past 2^53, truncating division, negatives, parsing, `10n ** n` (the
+  fx code uses it, and a Babel rewrite to `Math.pow` would throw), en-IN lakh grouping, and
+  `Intl.NumberFormat` formatting an exact decimal string past 2^53. **If the exact-string check
+  fails**, `formatMoney` must stop handing Intl a string: add an exact formatter in `@baaki/core`
+  that groups the integer part itself (lakh/crore for en-IN, thousands otherwise) from the bigint
+  and takes only the currency symbol and its position from `Intl.NumberFormat#formatToParts` on a
+  small number. If only lakh grouping fails, Hermes lacks en-IN data and the same formatter fixes
+  it. `crypto.randomUUID` is polyfilled from `expo-crypto` in `apps/mobile/index.ts` (the entry,
+  ahead of `expo-router/entry`) only when the engine has none; the screen says which one is in use.
+- 2026-10-23 (2.2): The mobile app's unit tests use Vitest (the web's runner, already hoisted), not
+  jest-expo: they cover pure TypeScript under Node and mock the few native modules they touch, so
+  they run in seconds from the root `npm test`. Revisit with jest-expo if component tests are
+  wanted.
+- 2026-10-23 (2.3): `react-native-mmkv` 4.3 (on `react-native-nitro-modules` 0.37) holds state and
+  the outbox: `apps/mobile/src/lib/storage.ts` exports `mmkvStorage()`, a `StorageLike` over one
+  MMKV instance with id `baaki`. MMKV 4 is a Nitro native module, so **the app needs a dev build
+  (`expo-dev-client`, `npm run android -w apps/mobile` or an EAS development build); it no longer
+  runs in Expo Go.** 2.1's "Expo Go or a dev build" is now "a dev build". MMKV 4.3.2 was tested
+  upstream against RN 0.85 and Nitro 0.35; that it builds on RN 0.88 / Nitro 0.37 is only checked
+  once the owner makes the first dev build (it bundles and autolinks here). `StorageLike` is
+  declared locally with the same shape as `@baaki/core/store/storage`; replace it with the import
+  once core is merged.
+- 2026-10-23 (2.3): `expo-secure-store` holds the secrets (`apps/mobile/src/lib/secure.ts`). The
+  device secret (`baaki.device`) is 32 bytes from `expo-crypto`, base64url without padding (43
+  characters), generated once and replaced only if what is stored has the wrong shape. The
+  Supabase session (`baaki.session`) is stored as **only `access_token`, `refresh_token` and
+  `expires_at`** (enough for `auth.setSession`; the user object is fetched again), and a value
+  over 1800 characters is split across `baaki.session.0..n-1` with a `chunks:n` head, because a
+  Google user's access token carries metadata and can approach SecureStore's 2 KB guideline. When
+  3.1 configures the Supabase client, give it a storage adapter over these functions rather than
+  letting it write the whole session somewhere else. The debug screen also round-trips MMKV and
+  reads the device secret (shape only, never the value) to prove both native modules are linked.
+- 2026-10-23 (merge of phase 1 and 2.1-2.3): `apps/mobile` now depends on `@baaki/core`. Its
+  local `StorageLike` copy is gone (re-exported from `@baaki/core/store/storage`), the entry
+  point binds the shared store to MMKV (`src/lib/bind-store.ts`) right after the polyfills and
+  before expo-router loads a screen, and `/debug` also runs `formatMoney` from core on bigint
+  amounts (`coreChecks`). Core's `react` dev dependency moved to 19.3.0 with the apps, so there
+  is still one React. `expo export --platform android` bundles core through Metro's package
+  exports with no extra config.
