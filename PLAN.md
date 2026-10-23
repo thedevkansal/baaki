@@ -40,7 +40,7 @@ Each line is roughly one commit. Run `npm test`, `npm run typecheck`, `npm run l
 commit; all must pass, and the test count must not drop.
 
 - [x] **1.1 Docs.** Add this PLAN.md and the mobile section in CLAUDE.md.
-- [ ] **1.2 Workspaces.** Move the Next.js app into `apps/web` with `git mv` (history kept). Root
+- [x] **1.2 Workspaces.** Move the Next.js app into `apps/web` with `git mv` (history kept). Root
       `package.json` becomes a workspace root; scripts proxy to `apps/web` (`npm test -w apps/web`
       etc.). Update CLAUDE.md and README paths in the same commit. Vercel's Root Directory must be
       changed to `apps/web` **at merge time, not before** (see "Release steps").
@@ -145,7 +145,7 @@ commit; all must pass, and the test count must not drop.
 
 1. Change the Vercel project's Root Directory to `apps/web` (dashboard or CLI) **in the same window**
    as merging, or the next production deploy builds the wrong folder.
-2. Move `vercel.json` into `apps/web` (crons and region go with it).
+2. ~~Move `vercel.json` into `apps/web`~~ (done on the branch in 1.2; crons and region went with it).
 3. Any new migration is applied with `npm run db:migrate` **before** the merge deploys.
 4. Watch the first production deploy and `/api/keepalive`.
 
@@ -169,3 +169,9 @@ commit; all must pass, and the test count must not drop.
 ## Decisions log
 
 - 2026-10-23: Expo, Android first, monorepo in this repo, no TWA, personal Play account.
+- 2026-10-23 (1.2): `vercel.json` and `.env.example` moved into `apps/web` with the rest of the
+  site, so release step 2 is already done on the branch. Local `.env.local` files must move to
+  `apps/web/.env.local` too. `next.config.ts` pins `turbopack.root` and `outputFileTracingRoot` to
+  the monorepo root, since a nested checkout (git worktree) has two lockfiles to guess between.
+  Root `npm test` / `typecheck` / `lint` run every workspace (`--workspaces --if-present`), not
+  only `apps/web`, so core and mobile are checked by the same three commands.

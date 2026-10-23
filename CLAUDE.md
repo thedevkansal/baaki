@@ -21,6 +21,10 @@ formatted, so format the files you touch, not the whole repo.
 
 ## Layout
 
+npm workspaces: the site is `apps/web` and every path below is relative to it, except
+`PLAN.md`, `CLAUDE.md`, `README.md` and `.github/` at the root. Root scripts call into the
+workspaces (`npm test` runs every workspace's tests). Env files live in `apps/web`.
+
 - `src/app` – routes. `/` marketing, `/app` groups, `/app/g/[groupId]` a group, `/join/[token]`
   invite, `/auth/callback` OAuth return, `/api/keepalive` cron ping, `/specimen` design page
   (noindex). `error.tsx` is the error boundary (Next 16 passes `retry`, not `reset`).
@@ -87,6 +91,8 @@ formatted, so format the files you touch, not the whole repo.
 - Keepalive: `/api/keepalive` (guarded by `CRON_SECRET`) is hit daily by the Vercel cron in
   `vercel.json` and every 6h by `.github/workflows/keepalive.yml`, because Supabase pauses idle
   free projects.
+- `vercel.json` lives in `apps/web`; the Vercel project's Root Directory must be `apps/web`
+  (switched at merge, see PLAN.md "Release steps").
 - `.git/info/exclude` ignores `.github/workflows/`. `keepalive.yml` was force-added; `ci.yml`
   exists locally but is not tracked, so there is no CI on GitHub unless it is added.
 - Env vars: see `.env.example`. Everything is optional; each service adds what it adds.
@@ -108,8 +114,8 @@ for scope, order and status; update its checkboxes and decisions log as work lan
 - Work happens on a branch, never on `main`, until the owner merges. Commit in small steps, each
   passing `npm test`, `npm run typecheck`, `npm run lint`.
 - Target layout: `apps/web` (this Next.js site), `apps/mobile` (Expo), `packages/core`
-  (`@baaki/core`, platform-free TypeScript shared by both). Until the move lands, paths in this
-  file refer to the current root layout.
+  (`@baaki/core`, platform-free TypeScript shared by both). Paths in this
+  file are relative to `apps/web` unless they say otherwise.
 - `@baaki/core` must not import `next/*`, `node:*`, DOM globals or React Native. Storage goes
   through a `StorageLike` adapter; network goes through a transport interface.
 - The app talks to the server over `/api/v1/*` route handlers, which call the same server functions

@@ -81,10 +81,10 @@ browser storage. Sharing and sign-in are switched off.
 
 ### Configuration
 
-Copy the template, then fill in only what you need:
+Copy the template, then fill in only what you need. Next.js reads env files from `apps/web`:
 
 ```bash
-cp .env.example .env.local
+cp apps/web/.env.example apps/web/.env.local
 ```
 
 Every variable is optional. Each one turns on a feature.
@@ -131,7 +131,7 @@ For Google sign-in, enable the Google provider in Supabase (Authentication → P
 | `npm run typecheck`   | Generate route types, then run `tsc --noEmit`             |
 | `npm run lint`        | Run ESLint                                                |
 | `npm run build`       | Build for production                                      |
-| `npm run db:generate` | Write a new migration after you change `src/db/schema.ts` |
+| `npm run db:generate` | Write a new migration after you change `apps/web/src/db/schema.ts` |
 | `npm run db:migrate`  | Apply pending migrations to `MIGRATION_DATABASE_URL`      |
 | `npm run db:studio`   | Browse the database in Drizzle Studio                     |
 
@@ -153,8 +153,12 @@ Expected output of `npm run db:migrate`:
 
 ## Project Structure
 
+Everything runs from the repo root: it is an npm workspace, and the root scripts call into
+`apps/web`.
+
 ```text
 .
+├── apps/web/               # The Next.js site (everything below lives in here)
 ├── src/
 │   ├── app/                # Next.js routes: /, /app, /app/g/[groupId], /join/[token], /auth/callback, /api/keepalive
 │   ├── components/         # UI: app screens, sheets, the balance beam, shared primitives
@@ -173,7 +177,8 @@ Expected output of `npm run db:migrate`:
 ├── tests/                  # unit/, property/ (fast-check), db/ (PGlite)
 ├── vercel.json             # Region (bom1) and the daily keepalive cron
 ├── CLAUDE.md               # Architecture notes and the rules the code must keep
-└── .env.example            # Every environment variable, with notes
+├── .env.example            # Every environment variable, with notes
+└── PLAN.md                 # The Android app plan (apps/mobile, packages/core)
 ```
 
 ## Tech Stack
@@ -219,7 +224,7 @@ See [CLAUDE.md](CLAUDE.md) for the data flow and the full list of rules.
 1. Fork the repo and create a branch from `main`.
 2. Install and run it locally (see [Getting Started](#getting-started)). You don't need a database for
    most UI and ledger work.
-3. Make your change. If you touch `src/lib/sync/actions.ts`, add a case to `tests/db/sync.test.ts`.
+3. Make your change. If you touch `apps/web/src/lib/sync/actions.ts`, add a case to `apps/web/tests/db/sync.test.ts`.
 4. Run all three checks:
 
    ```bash
@@ -228,7 +233,7 @@ See [CLAUDE.md](CLAUDE.md) for the data flow and the full list of rules.
    npm run lint
    ```
 
-5. If you changed `src/db/schema.ts`, run `npm run db:generate` and commit the new file in `drizzle/`.
+5. If you changed `apps/web/src/db/schema.ts`, run `npm run db:generate` and commit the new file in `apps/web/drizzle/`.
 6. Write a commit message such as `fix: a pull no longer throws away local work`: a type (`fix:`,
    `feat:`, `chore:` or `docs:`) plus a plain-English subject saying what is now true.
 7. Open a pull request against `main`. Describe what changed and why.
