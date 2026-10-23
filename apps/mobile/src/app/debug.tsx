@@ -1,17 +1,30 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
-import { runHermesChecks } from '@/lib/hermes-checks'
+import { runHermesChecks, type CheckResult } from '@/lib/hermes-checks'
 import { randomUUIDSource } from '@/lib/polyfills'
+import { storageChecks } from '@/lib/storage-checks'
 
 /**
  * Runs the engine checks on the device and shows each result. This is the only way to learn
- * what Hermes actually does with BigInt, Intl and crypto: the unit tests run on Node.
+ * what Hermes actually does with BigInt, Intl and crypto: the unit tests run on Node. The
+ * storage checks after them show that MMKV and SecureStore are linked into the build.
  * Linked from home in development builds only.
  */
 export default function Debug() {
-  const results = useMemo(() => runHermesChecks({ randomUUIDSource }), [])
+  const engineResults = useMemo(() => runHermesChecks({ randomUUIDSource }), [])
+  const [storageResults, setStorageResults] = useState<CheckResult[]>([])
+  useEffect(() => {
+    let live = true
+    void storageChecks().then((r) => {
+      if (live) setStorageResults(r)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+  const results = [...engineResults, ...storageResults]
   const failed = results.filter((r) => !r.ok).length
   const engine = 'HermesInternal' in globalThis ? 'Hermes' : 'not Hermes'
 

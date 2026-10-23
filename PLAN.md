@@ -99,7 +99,7 @@ commit; all must pass, and the test count must not drop.
 - [x] **2.2 Hermes checks** (write tiny tests or a debug screen): `BigInt` arithmetic, `formatMoney`
       (it feeds a decimal string to `Intl.NumberFormat`; confirm Hermes formats it exactly, or add a
       core-side formatter), `crypto.randomUUID` (use `expo-crypto` if missing).
-- [ ] **2.3 Storage.** `react-native-mmkv` (synchronous, fits `StorageLike`) for state and outbox;
+- [x] **2.3 Storage.** `react-native-mmkv` (synchronous, fits `StorageLike`) for state and outbox;
       `expo-secure-store` for the device secret and Supabase session.
 - [ ] **2.4 Design system.** NativeWind with the web's tokens (`src/styles/tokens.css`): paper, ink,
       teal (owed to you), plum (you owe). Fonts: Bricolage Grotesque, Schibsted Grotesk, IBM Plex
@@ -208,3 +208,22 @@ commit; all must pass, and the test count must not drop.
   jest-expo: they cover pure TypeScript under Node and mock the few native modules they touch, so
   they run in seconds from the root `npm test`. Revisit with jest-expo if component tests are
   wanted.
+- 2026-10-23 (2.3): `react-native-mmkv` 4.3 (on `react-native-nitro-modules` 0.37) holds state and
+  the outbox: `apps/mobile/src/lib/storage.ts` exports `mmkvStorage()`, a `StorageLike` over one
+  MMKV instance with id `baaki`. MMKV 4 is a Nitro native module, so **the app needs a dev build
+  (`expo-dev-client`, `npm run android -w apps/mobile` or an EAS development build); it no longer
+  runs in Expo Go.** 2.1's "Expo Go or a dev build" is now "a dev build". MMKV 4.3.2 was tested
+  upstream against RN 0.85 and Nitro 0.35; that it builds on RN 0.88 / Nitro 0.37 is only checked
+  once the owner makes the first dev build (it bundles and autolinks here). `StorageLike` is
+  declared locally with the same shape as `@baaki/core/store/storage`; replace it with the import
+  once core is merged.
+- 2026-10-23 (2.3): `expo-secure-store` holds the secrets (`apps/mobile/src/lib/secure.ts`). The
+  device secret (`baaki.device`) is 32 bytes from `expo-crypto`, base64url without padding (43
+  characters), generated once and replaced only if what is stored has the wrong shape. The
+  Supabase session (`baaki.session`) is stored as **only `access_token`, `refresh_token` and
+  `expires_at`** (enough for `auth.setSession`; the user object is fetched again), and a value
+  over 1800 characters is split across `baaki.session.0..n-1` with a `chunks:n` head, because a
+  Google user's access token carries metadata and can approach SecureStore's 2 KB guideline. When
+  3.1 configures the Supabase client, give it a storage adapter over these functions rather than
+  letting it write the whole session somewhere else. The debug screen also round-trips MMKV and
+  reads the device secret (shape only, never the value) to prove both native modules are linked.
