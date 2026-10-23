@@ -93,7 +93,7 @@ commit; all must pass, and the test count must not drop.
 
 ## Phase 2 — Expo app MVP (Android)
 
-- [ ] **2.1 Scaffold** `apps/mobile` with the current Expo SDK (56 or newer; check the changelog),
+- [x] **2.1 Scaffold** `apps/mobile` with the current Expo SDK (56 or newer; check the changelog),
       Expo Router, TypeScript, New Architecture. Package/app id `live.baaki.app`. Runs in Expo Go or
       a dev build on an Android device or emulator.
 - [ ] **2.2 Hermes checks** (write tiny tests or a debug screen): `BigInt` arithmetic, `formatMoney`
@@ -175,3 +175,19 @@ commit; all must pass, and the test count must not drop.
   the monorepo root, since a nested checkout (git worktree) has two lockfiles to guess between.
   Root `npm test` / `typecheck` / `lint` run every workspace (`--workspaces --if-present`), not
   only `apps/web`, so core and mobile are checked by the same three commands.
+- 2026-10-23 (2.1): Expo SDK 58 (`expo` 58.0.17, React Native 0.88.0, `expo-router` 58.0.25,
+  New Architecture and Hermes by default). React Native 0.88 has a peer dependency on
+  `react@^19.3.0` and the SDK bundles exactly 19.3.0, so the web moved from `react`/`react-dom`
+  19.2.8 to **19.3.0** (exact, both apps) rather than nesting a second React; Next 16.3.4 accepts
+  `^19.0.0`. One copy of `react` and `@types/react` (19.3.0) is hoisted, and the web's tests,
+  typecheck and build pass on it. Keep the two apps' `react` pins identical on every upgrade:
+  bump them together, to whatever the next SDK's `bundledNativeModules.json` lists.
+- 2026-10-23 (2.1): No `metro.config.js`: `expo/metro-config`'s `getDefaultConfig` detects the
+  npm workspace by itself (watch folders = the root `node_modules` plus each workspace;
+  resolver paths = `apps/mobile/node_modules`, then the root). `npx expo export --platform android`
+  bundles to Hermes bytecode with no device. Lint is `eslint-config-expo/flat` set up by hand in
+  `apps/mobile/eslint.config.js` (each app lints only its own folder). The mobile app keeps
+  TypeScript 6 (the SDK template's), nested in `apps/mobile/node_modules`; the web stays on 5.
+  `react-native-gesture-handler`, `-reanimated` and `-worklets` are direct dependencies pinned to
+  the SDK's versions, because `expo-router`'s drawer pulls them in anyway and npm would otherwise
+  pick versions the SDK has not been tested with. No icon or splash yet; the default is used.

@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Baaki",
+    "slug": "baaki",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "baaki",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "live.baaki.app",
+      "predictiveBackGestureEnabled": false
+    },
+    "ios": {
+      "bundleIdentifier": "live.baaki.app"
+    },
+    "plugins": ["expo-router"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
