@@ -27,9 +27,12 @@ workspaces (`npm test` runs every workspace's tests). Env files live in `apps/we
 
 - `src/app` – routes. `/` marketing, `/app` groups, `/app/g/[groupId]` a group, `/join/[token]`
   invite, `/auth/callback` OAuth return, `/api/keepalive` cron ping, `/specimen` design page
-  (noindex). `error.tsx` is the error boundary (Next 16 passes `retry`, not `reset`).
+  (noindex). `/api/v1/*` is the Android app's JSON API: each route is a few lines over
+  `src/server/api.ts` (`endpoint()`: zod-checked params and body, header identity, status
+  mapping) calling the same `src/server/sync` functions as the server actions. Any answer from
+  a server function is a 200; 400/401/503/500 mean it never got one (see PLAN.md decisions). `error.tsx` is the error boundary (Next 16 passes `retry`, not `reset`).
 - `src/proxy.ts` – Next 16's name for middleware. Refreshes the Supabase session, gives up after
-  3s so a paused database cannot take pages down.
+  3s so a paused database cannot take pages down. Skips `/api/v1/`, which never uses cookies.
 - `packages/core` (root-relative; `@baaki/core`) – the money core, shared by web and app:
   `money.ts`, `split.ts`, `fx.ts`, `ledger/*` (pure, heavily tested), plus `format`,
   `recurring`, `upi/link`, CSV `export` / `import-splitwise`, the store (`store/*`) and
@@ -42,19 +45,27 @@ workspaces (`npm test` runs every workspace's tests). Env files live in `apps/we
 - `src/lib/store/store.ts`, `use-store.ts` – the web's shims: bind `localStorage`, then
   re-export core's store and hooks. Web code imports the store only through these; lint
   refuses `@baaki/core/store/store` and `@baaki/core/store/use-store` anywhere else.
-- `src/lib/sync/actions.ts` – every server action that touches shared data. **This file is the
-  whole permission layer.**
+- `src/server/sync/*` – every read and write of shared data as plain server functions,
+  `fn(db, caller, ...args)`. **This is the whole permission layer.** They never read cookies or
+  headers; whoever calls them says who is asking.
+- `src/lib/sync/actions.ts` – the web's server actions: thin wrappers that resolve the caller
+  from cookies and call `src/server/sync`.
 - `src/lib/sync/use-sync.ts` – outbox drain, polling pull, account restore. Mounted once by
   `components/app/sync-runner.tsx` in the `/app` layout.
 - `src/lib/auth/*` – device cookie, Supabase session, identity, AES-256-GCM for UPI IDs.
+- `src/server/caller.ts` – the app's identity from headers (`X-Baaki-Device`, optional
+  `Authorization: Bearer`); `access-token.ts` verifies the token with Supabase. Route handlers
+  use only this, never cookies, which is why they need no CSRF handling.
 - `src/db/schema.ts` – Drizzle schema. `queries.ts` is a plain ledger round trip used by the
   tests (and the place to start for any server-side feature that needs balances); the app's
-  own access goes through `sync/actions.ts`.
+  own access goes through `src/server/sync`.
 - `drizzle/` – SQL migrations. Hand-annotated after generating; 0001 installs the deferred
   trigger that refuses unbalanced bills, 0013 locks the Supabase Data API out.
 - `tests/unit`, `tests/property`, `tests/db` – `tests/db/sync.test.ts` runs the real server
   actions against PGlite with only "who is asking" mocked; extend it for any change to
-  `actions.ts`.
+  `src/server/sync` or `actions.ts`. `tests/db/api.test.ts` does the same for the `/api/v1`
+  routes (only Supabase's token verdict is mocked) and `caller.test.ts` for header identity;
+  extend them for any route or identity change. `tests/db/pglite.ts` loads the migrations.
 
 ## How data moves
 
@@ -77,8 +88,8 @@ workspaces (`npm test` runs every workspace's tests). Env files live in `apps/we
   is the amount calculator, snapped to minor units immediately.
 - **Every expense conserves money.** Payers total = shares total, enforced by the ledger
   (`assertBalanced`) and by the deferred trigger at commit.
-- **The server decides who is asking** (`caller()` = device cookie + optional Supabase user;
-  `seatMatches`). Every action that reads or writes a group checks for a seat first. A group's
+- **The server decides who is asking** (`caller()` = device cookie + optional Supabase user,
+  or `callerFromRequest()` = device header + optional bearer token; `seatMatches`). Every action that reads or writes a group checks for a seat first. A group's
   local id is not a secret: it is in every member's URL.
 - **Payments are two-sided.** A push only carries the caller's own claims, always as
   `proposed`; only `answerSettlement` (payee) moves status; an answered payment's amount never
@@ -131,7 +142,7 @@ for scope, order and status; update its checkboxes and decisions log as work lan
   as the web's server actions. Permission checks live in those server functions, never in a route
   handler or a client.
 - App identity: `X-Baaki-Device` header (device secret in secure storage) and an optional
-  `Authorization: Bearer <Supabase access token>`. Both resolve through `caller()`.
+  `Authorization: Bearer <Supabase access token>`. Both resolve through `callerFromRequest()`.
 - Android first; package id `live.baaki.app`. Builds go through EAS, not Vercel.
 - Never apply a migration to production from the branch; generate it and leave applying to the
   merge (see PLAN.md, "Release steps").

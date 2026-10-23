@@ -83,7 +83,10 @@ export async function adoptSeats(db: Db, deviceId: string, userId: string) {
  */
 export function seatMatches(caller: Caller) {
   return caller.userId
-    ? or(eq(participants.userId, caller.userId), eq(participants.deviceId, caller.deviceId))!
+    ? or(
+        eq(participants.userId, caller.userId),
+        eq(participants.deviceId, caller.deviceId),
+      )!
     : eq(participants.deviceId, caller.deviceId)
 }
 
@@ -91,6 +94,20 @@ export function seatMatches(caller: Caller) {
 export async function callerUserId(db: Db): Promise<string | null> {
   const auth = await currentAuthUser()
   if (!auth) return null
+  return accountUserId(db, auth)
+}
+
+/**
+ * Our own user id for a verified Supabase user.
+ *
+ * One function for every way an account reaches the server (the web's session
+ * cookie, the app's bearer token), so the same person signing in either way
+ * lands on the same row with the same name, and their seats follow them.
+ */
+export async function accountUserId(
+  db: Db,
+  auth: { id: string; email?: string | null; user_metadata?: Record<string, unknown> },
+): Promise<string> {
   return ensureUser(db, {
     id: auth.id,
     email: auth.email,

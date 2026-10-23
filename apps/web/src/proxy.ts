@@ -46,6 +46,12 @@ export const config = {
   /**
    * Everything except static assets and the generated icons. Refreshing a
    * session on a favicon request is pure cost.
+   *
+   * The app's API is left out too. It is authenticated by headers, never by
+   * the session cookie, so refreshing one there does nothing, and with
+   * Supabase paused it would add three seconds to every call the app makes.
    */
-  matcher: ['/((?!_next/static|_next/image|icon|apple-icon|manifest.webmanifest).*)'],
+  matcher: [
+    '/((?!api/v1/|_next/static|_next/image|icon|apple-icon|manifest.webmanifest).*)',
+  ],
 }
