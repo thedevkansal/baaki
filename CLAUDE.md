@@ -100,6 +100,28 @@ formatted, so format the files you touch, not the whole repo.
 - Columns: `users.default_currency`, `groups.archived_at`, `payment_ids.label`.
   `participants.claim_token` is legacy (per-seat links) and intentionally left in place.
 
+## Android app (in progress)
+
+An Expo (React Native) Android app is being built in this repo. **PLAN.md is the source of truth**
+for scope, order and status; update its checkboxes and decisions log as work lands.
+
+- Work happens on a branch, never on `main`, until the owner merges. Commit in small steps, each
+  passing `npm test`, `npm run typecheck`, `npm run lint`.
+- Target layout: `apps/web` (this Next.js site), `apps/mobile` (Expo), `packages/core`
+  (`@baaki/core`, platform-free TypeScript shared by both). Until the move lands, paths in this
+  file refer to the current root layout.
+- `@baaki/core` must not import `next/*`, `node:*`, DOM globals or React Native. Storage goes
+  through a `StorageLike` adapter; network goes through a transport interface.
+- The app talks to the server over `/api/v1/*` route handlers, which call the same server functions
+  as the web's server actions. Permission checks live in those server functions, never in a route
+  handler or a client.
+- App identity: `X-Baaki-Device` header (device secret in secure storage) and an optional
+  `Authorization: Bearer <Supabase access token>`. Both resolve through `caller()`.
+- Android first; package id `live.baaki.app`. Builds go through EAS, not Vercel.
+- Never apply a migration to production from the branch; generate it and leave applying to the
+  merge (see PLAN.md, "Release steps").
+- Vercel's Root Directory switches to `apps/web` only at merge time.
+
 ## Conventions
 
 - Comments explain why, in full sentences, as doc comments above the thing. Match that.

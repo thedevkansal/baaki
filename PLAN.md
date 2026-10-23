@@ -1,0 +1,171 @@
+# Baaki for Android: plan
+
+The working plan for turning baaki into an Android app alongside baaki.live. Keep it current:
+tick boxes as work lands, and record any decision that changes below under **Decisions log**.
+
+## Decisions
+
+| Decision | Choice | Why |
+|---|---|---|
+| App technology | **Expo (React Native), TypeScript** | Reuses the tested money/ledger code as is; full native access (push, UPI intents, contacts) |
+| Platforms | **Android first.** iOS later | India is ~93% Android |
+| Store wrapper (TWA) first? | **No.** Straight to Expo | Owner's call |
+| Repo | **This repo, as a monorepo** | One copy of the money code for web and app; one commit can change API and app together |
+| Play account | **Personal**, being created by the owner | Personal accounts need a closed test with 12+ opted-in testers for 14 days before production |
+| Web hosting | Unchanged: Vercel, Next.js, Supabase, Upstash | |
+
+## Target layout
+
+```text
+baaki/
+├── apps/
+│   ├── web/              the Next.js site, moved from the repo root (was src/, drizzle/, tests/, configs)
+│   └── mobile/           Expo app, Android first
+├── packages/
+│   └── core/             @baaki/core: money, ledger, split, fx, recurring, format, upi/link,
+│                         import-splitwise, export, store types, sync payload + validate
+├── package.json          npm workspaces: ["apps/*", "packages/*"]
+├── CLAUDE.md             repo-wide rules (updated for the new paths)
+└── PLAN.md               this file
+```
+
+- `@baaki/core` ships TypeScript source, no build step. Next consumes it with `transpilePackages`;
+  Metro resolves it through the workspace.
+- `core` must stay platform-free: no `next/*`, no `node:*`, no DOM, no React. Anything that touches
+  storage takes an adapter.
+
+## Phase 1 — groundwork (no app yet; the site keeps working)
+
+Each line is roughly one commit. Run `npm test`, `npm run typecheck`, `npm run lint` before every
+commit; all must pass, and the test count must not drop.
+
+- [x] **1.1 Docs.** Add this PLAN.md and the mobile section in CLAUDE.md.
+- [ ] **1.2 Workspaces.** Move the Next.js app into `apps/web` with `git mv` (history kept). Root
+      `package.json` becomes a workspace root; scripts proxy to `apps/web` (`npm test -w apps/web`
+      etc.). Update CLAUDE.md and README paths in the same commit. Vercel's Root Directory must be
+      changed to `apps/web` **at merge time, not before** (see "Release steps").
+- [ ] **1.3 `packages/core`.** Move the platform-free modules (list above) into `packages/core/src`,
+      export them from `@baaki/core`, point web imports at it, move their tests into
+      `packages/core/tests`. Behaviour unchanged.
+- [ ] **1.4 Store adapter.** `store.ts` takes a `StorageLike` (`getItem`/`setItem`/`removeItem`,
+      synchronous) instead of reaching for `localStorage`. Web passes `localStorage`. The store and
+      its outbox move to `core` (the React hooks can live in core too: React is a peer dependency of
+      both apps, but keep `document`/`window` out). The store tests keep passing with the in-memory
+      storage they already use.
+- [ ] **1.5 Server layer.** Move the logic out of `lib/sync/actions.ts` into plain server functions
+      (`apps/web/src/server/sync/*`) that take the caller explicitly
+      (`fn(db, caller, input)`). The `'use server'` file becomes thin wrappers that resolve the
+      caller from cookies and call them. `tests/db/sync.test.ts` must pass unchanged in intent.
+- [ ] **1.6 Caller from headers.** `caller()` also accepts:
+      - `X-Baaki-Device: <device secret>`: the app's device identity, 32 random bytes base64url,
+        generated on first launch and kept in secure storage. Same role as the `baaki-device` cookie.
+      - `Authorization: Bearer <Supabase access token>`: verified server-side with
+        `supabase.auth.getUser(token)`; resolves to the same `users` row as web sign-in.
+      Header auth is not a cookie, so it needs no CSRF handling. Reject a device value that is not
+      the expected shape.
+- [ ] **1.7 `/api/v1`.** Route handlers over the server functions, JSON in and out, request bodies
+      validated with the existing zod schemas, errors as `{ ok: false, message }`, same rate limits.
+      Proposed routes (adjust if a better shape appears, and record it here):
+
+      | Method | Path | Server function |
+      |---|---|---|
+      | `POST` | `/api/v1/groups/{localId}/push` | shareGroup |
+      | `GET` | `/api/v1/groups/{localId}` | pullGroup |
+      | `GET` | `/api/v1/groups/{localId}/invite` | inviteLink |
+      | `POST` | `/api/v1/groups/{localId}/invite/reset` | resetInviteLink |
+      | `POST` | `/api/v1/groups/{localId}/leave` | leaveGroup |
+      | `DELETE` | `/api/v1/groups/{localId}` | deleteGroupForEveryone |
+      | `DELETE` | `/api/v1/groups/{localId}/expenses/{id}` | removeExpense |
+      | `DELETE` | `/api/v1/groups/{localId}/settlements/{id}` | removeSettlement |
+      | `POST` | `/api/v1/groups/{localId}/settlements/{id}/answer` | answerSettlement |
+      | `POST` | `/api/v1/groups/{localId}/settlements/{id}/repropose` | reproposeSettlement |
+      | `DELETE` | `/api/v1/groups/{localId}/people/{id}` | removeParticipant |
+      | `POST` | `/api/v1/groups/{localId}/people/{id}/admin` | makeAdmin |
+      | `POST` | `/api/v1/groups/{localId}/people/{id}/nudge` | sendNudge |
+      | `GET` | `/api/v1/invites/{token}` | previewInvite |
+      | `POST` | `/api/v1/invites/{token}/join` | joinGroup |
+      | `GET` | `/api/v1/me/groups` | accountGroups |
+
+      Add `tests/db/api.test.ts` covering header auth and a few routes end to end against PGlite.
+- [ ] **1.8 API client in core.** A small typed `fetch` client (`createApiClient({ baseUrl, headers })`)
+      in `@baaki/core`, and a `SyncTransport` interface so `use-sync`'s drain/pull logic is shared:
+      web keeps calling server actions through it, the app calls the HTTP client.
+
+## Phase 2 — Expo app MVP (Android)
+
+- [ ] **2.1 Scaffold** `apps/mobile` with the current Expo SDK (56 or newer; check the changelog),
+      Expo Router, TypeScript, New Architecture. Package/app id `live.baaki.app`. Runs in Expo Go or
+      a dev build on an Android device or emulator.
+- [ ] **2.2 Hermes checks** (write tiny tests or a debug screen): `BigInt` arithmetic, `formatMoney`
+      (it feeds a decimal string to `Intl.NumberFormat`; confirm Hermes formats it exactly, or add a
+      core-side formatter), `crypto.randomUUID` (use `expo-crypto` if missing).
+- [ ] **2.3 Storage.** `react-native-mmkv` (synchronous, fits `StorageLike`) for state and outbox;
+      `expo-secure-store` for the device secret and Supabase session.
+- [ ] **2.4 Design system.** NativeWind with the web's tokens (`src/styles/tokens.css`): paper, ink,
+      teal (owed to you), plum (you owe). Fonts: Bricolage Grotesque, Schibsted Grotesk, IBM Plex
+      Mono, Anek Devanagari via `expo-font`. Reanimated for motion.
+- [ ] **2.5 Screens**, matching the web flows:
+      - Groups list (totals, sample trip, create group, import)
+      - Group: balance beam, settle-with list, "Why this?", People / Activity / Charts tabs, search
+      - Add/edit bill (calculator, currencies, all five split modes, several payers, repeats)
+      - Settle: UPI intent (`upi://pay` via `Linking`), QR fallback, cash; two-sided confirm
+      - Person sheet, group settings (rename, simplify, export, leave / delete for everyone)
+      - Profile: name and UPI ID
+      - Join by link
+- [ ] **2.6 Sync.** Outbox drain on change, app foreground and reconnect (`AppState`, NetInfo);
+      pull every 20 s while foregrounded; account restore after sign-in.
+- [ ] **2.7 Deep links.** Android App Links for `https://baaki.live/join/*`: intent filter in
+      `app.json`, plus `apps/web/public/.well-known/assetlinks.json` with the signing cert SHA-256
+      (from EAS / Play App Signing).
+- [ ] **2.8 First internal build** with EAS Build (`preview` profile, APK). Hand to testers early:
+      the 14-day closed-test clock can start before the app is finished.
+
+## Phase 3 — native extras
+
+- [ ] **3.1 Google sign-in**: native Google sign-in → `supabase.auth.signInWithIdToken`; send the
+      access token as Bearer. Needs an Android OAuth client ID (SHA-1 of the signing key) and the web
+      client ID in Supabase.
+- [ ] **3.2 Push notifications**: `expo-notifications`; a `push_tokens` table (migration; generate
+      it, do **not** apply to production from the branch); server sends via the Expo push service on:
+      payment proposed (to payee), confirmed/disputed (to payer), nudge (to target). Optional: new
+      bill in a group.
+- [ ] **3.3 UPI result on Android**: read the status the UPI app returns (needs a native module /
+      config plugin). Use it only to pre-fill "I paid"; never to confirm. Payee confirmation stays.
+- [ ] **3.4 Contacts** picker for adding people; native share sheet for invites; document picker for
+      Splitwise CSV import; share-file for CSV export.
+
+## Phase 4 — release
+
+- [ ] Play listing (name, icon, screenshots, privacy policy URL on baaki.live, data-safety form).
+- [ ] Closed test with **12+ testers for 14 consecutive days** (personal account rule).
+- [ ] Production rollout. EAS Update for JavaScript-only fixes.
+- [ ] iOS: later, separately planned.
+
+## Release steps for the monorepo move (do together, at merge)
+
+1. Change the Vercel project's Root Directory to `apps/web` (dashboard or CLI) **in the same window**
+   as merging, or the next production deploy builds the wrong folder.
+2. Move `vercel.json` into `apps/web` (crons and region go with it).
+3. Any new migration is applied with `npm run db:migrate` **before** the merge deploys.
+4. Watch the first production deploy and `/api/keepalive`.
+
+## Needs the owner
+
+- [ ] Google Play developer account (personal), $25. Identity verification can take days.
+- [ ] 12+ testers who will really open the app, recruited before the first closed-test build.
+- [ ] An Expo account for EAS builds.
+- [ ] Android OAuth client in Google Cloud for native sign-in (phase 3).
+- [ ] Approve the Vercel Root Directory switch at merge.
+
+## Risks
+
+- **UPI app behaviour** for person-to-person payments with a prefilled amount varies by app; re-test
+  Google Pay, PhonePe, Paytm from inside the native app.
+- **Hermes and `Intl`** formatting of exact decimal strings (2.2).
+- **Moving users' local-only groups** from the browser to the app: only signed-in users get them back
+  automatically. The app should prompt "sign in to bring your groups".
+- **Play's tester rule** can add two weeks or more; start it early (2.8).
+
+## Decisions log
+
+- 2026-10-23: Expo, Android first, monorepo in this repo, no TWA, personal Play account.
