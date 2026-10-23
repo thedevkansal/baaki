@@ -4,12 +4,12 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { AnimatedAmount } from '@/components/ui/animated-amount'
-import { netBalances, pairwiseDebts } from '@/lib/ledger/balances'
-import type { ExpenseEntry, ParticipantRef } from '@/lib/ledger/types'
+import { netBalances, pairwiseDebts } from '@baaki/core/ledger/balances'
+import type { ExpenseEntry, ParticipantRef } from '@baaki/core/ledger/types'
 import { Ruler } from '@/components/ui/ruler'
 import { cn } from '@/lib/cn'
-import { formatMoney } from '@/lib/format'
-import { fromMajor, money, splitEqually, zero, type Money } from '@/lib/money'
+import { formatMoney } from '@baaki/core/format'
+import { fromMajor, money, splitEqually, zero, type Money } from '@baaki/core/money'
 
 const INR = 'INR'
 
@@ -141,16 +141,16 @@ export function Hero() {
         </h1>
 
         <p className="mt-8 max-w-xl text-lg leading-relaxed text-muted sm:text-xl">
-          The question every group chat ends with. Baaki answers it the moment a bill
-          lands, and settles it over UPI in one tap.
+          The question every group chat ends with. Baaki answers it the moment a bill lands,
+          and settles it over UPI in one tap.
         </p>
 
         {/**
-          * One button, and it says what it costs. Somebody who has read the
-          * headline and the line under it should not have to work out where to
-          * go next, and the live answer below is a demonstration rather than a
-          * way in.
-          */}
+         * One button, and it says what it costs. Somebody who has read the
+         * headline and the line under it should not have to work out where to
+         * go next, and the live answer below is a demonstration rather than a
+         * way in.
+         */}
         {/* Sized against the headline it sits under. At the navigation's
             14px it read as a footnote rather than the way in. */}
         <div className="mt-10">

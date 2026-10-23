@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { netBalances, pairwiseDebts, totalOutstanding } from '@/lib/ledger/balances'
-import { simplify } from '@/lib/ledger/simplify'
-import type { ExpenseEntry, ParticipantRef, SettlementEntry } from '@/lib/ledger/types'
-import { fromMajor, splitEqually } from '@/lib/money'
+import { netBalances, pairwiseDebts, totalOutstanding } from '@baaki/core/ledger/balances'
+import { simplify } from '@baaki/core/ledger/simplify'
+import type {
+  ExpenseEntry,
+  ParticipantRef,
+  SettlementEntry,
+} from '@baaki/core/ledger/types'
+import { fromMajor, splitEqually } from '@baaki/core/money'
 
 const INR = 'INR'
 

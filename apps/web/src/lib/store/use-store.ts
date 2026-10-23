@@ -1,18 +1,18 @@
 'use client'
 
 import { useMemo, useSyncExternalStore } from 'react'
-import { netBalances, pairwiseDebts } from '../ledger/balances'
-import { simplify } from '../ledger/simplify'
+import { netBalances, pairwiseDebts } from '@baaki/core/ledger/balances'
+import { simplify } from '@baaki/core/ledger/simplify'
 import type {
   ExpenseEntry,
   ParticipantRef,
   Provenance,
   SettlementEntry,
   Transfer,
-} from '../ledger/types'
-import { money, zero, type Money } from '../money'
+} from '@baaki/core/ledger/types'
+import { money, zero, type Money } from '@baaki/core/money'
 import { getServerState, getState, subscribe } from './store'
-import type { AppState, Expense, Group, Person, Settlement } from './types'
+import type { AppState, Expense, Group, Person, Settlement } from '@baaki/core/store/types'
 
 /** People and ledger participants are the same thing wearing different labels. */
 export const refOf = (personId: string) => `user:${personId}` as ParticipantRef

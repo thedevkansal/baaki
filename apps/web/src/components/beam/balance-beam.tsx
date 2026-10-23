@@ -2,8 +2,8 @@
 
 import { AnimatedAmount } from '@/components/ui/animated-amount'
 import { cn } from '@/lib/cn'
-import { formatMoney } from '@/lib/format'
-import { add, money, zero, type CurrencyCode, type Money } from '@/lib/money'
+import { formatMoney } from '@baaki/core/format'
+import { add, money, zero, type CurrencyCode, type Money } from '@baaki/core/money'
 
 export interface BeamSegment {
   id: string

@@ -10,7 +10,7 @@ import {
   writesTo,
   type SyncEvent,
 } from '../store/store'
-import { payloadFor } from './payload'
+import { payloadFor } from '@baaki/core/sync/payload'
 import {
   accountGroups,
   deleteGroupForEveryone,

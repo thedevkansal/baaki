@@ -14,6 +14,11 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   turbopack: { root },
   outputFileTracingRoot: root,
+  /**
+   * @baaki/core ships TypeScript source with no build step, so the app it is
+   * imported into compiles it, the same way Metro does on the phone.
+   */
+  transpilePackages: ['@baaki/core'],
 }
 
 export default nextConfig

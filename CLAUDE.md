@@ -30,11 +30,16 @@ workspaces (`npm test` runs every workspace's tests). Env files live in `apps/we
   (noindex). `error.tsx` is the error boundary (Next 16 passes `retry`, not `reset`).
 - `src/proxy.ts` – Next 16's name for middleware. Refreshes the Supabase session, gives up after
   3s so a paused database cannot take pages down.
-- `src/lib/money.ts`, `split.ts`, `fx.ts`, `ledger/*` – the money core. Pure, heavily tested.
+- `packages/core` (root-relative; `@baaki/core`) – the money core, shared by web and app:
+  `money.ts`, `split.ts`, `fx.ts`, `ledger/*` (pure, heavily tested), plus `format`,
+  `recurring`, `upi/link`, CSV `export` / `import-splitwise`, `store/types` and
+  `sync/payload` + `sync/validate` (the zod schema for pushes). TypeScript source, no build
+  step; import by subpath (`@baaki/core/money`). Platform-free, enforced by its eslint config.
+  Its tests are in `packages/core/tests/{unit,property}`.
 - `src/lib/store/*` – the localStorage store (`baaki-state-v1`) and the sync outbox
   (`baaki-outbox-v1`). The UI reads it with `useSyncExternalStore`.
 - `src/lib/sync/actions.ts` – every server action that touches shared data. **This file is the
-  whole permission layer.** `validate.ts` is the zod schema for pushes.
+  whole permission layer.**
 - `src/lib/sync/use-sync.ts` – outbox drain, polling pull, account restore. Mounted once by
   `components/app/sync-runner.tsx` in the `/app` layout.
 - `src/lib/auth/*` – device cookie, Supabase session, identity, AES-256-GCM for UPI IDs.

@@ -1,8 +1,15 @@
 'use client'
 
-import type { SplitMode } from '../split'
-import type { Repeat } from '../recurring'
-import type { AppState, Expense, Group, Nudge, Person, Settlement } from './types'
+import type { SplitMode } from '@baaki/core/split'
+import type { Repeat } from '@baaki/core/recurring'
+import type {
+  AppState,
+  Expense,
+  Group,
+  Nudge,
+  Person,
+  Settlement,
+} from '@baaki/core/store/types'
 
 const STORAGE_KEY = 'baaki-state-v1'
 
@@ -72,7 +79,6 @@ function commit(next: AppState) {
   }
   listeners.forEach((fn) => fn())
 }
-
 
 /**
  * What a shared group does after a local write.
@@ -599,13 +605,16 @@ export function importGroup(input: {
  * rather than replaced, so somebody who is also in a local-only group keeps
  * their name there.
  */
-export function applyPulledGroup(payload: {
-  group: Group
-  people: Person[]
-  expenses: Expense[]
-  settlements: Settlement[]
-  nudges?: Nudge[]
-}, meId?: string) {
+export function applyPulledGroup(
+  payload: {
+    group: Group
+    people: Person[]
+    expenses: Expense[]
+    settlements: Settlement[]
+    nudges?: Nudge[]
+  },
+  meId?: string,
+) {
   const current = load()
   const groupId = payload.group.id
 

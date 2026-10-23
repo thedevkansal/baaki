@@ -9,10 +9,10 @@ import { AnimatedAmount } from '@/components/ui/animated-amount'
 import { Avatar, Field, inputClass } from '@/components/ui/field'
 import { Button } from '@/components/ui/button'
 import { Sheet } from '@/components/ui/sheet'
-import { formatMoney } from '@/lib/format'
-import { isValidVpa } from '@/lib/upi/link'
-import { add, zero } from '@/lib/money'
-import { SUPPORTED_CURRENCIES } from '@/lib/fx'
+import { formatMoney } from '@baaki/core/format'
+import { isValidVpa } from '@baaki/core/upi/link'
+import { add, zero } from '@baaki/core/money'
+import { SUPPORTED_CURRENCIES } from '@baaki/core/fx'
 import {
   addPerson,
   createGroup,
@@ -169,15 +169,13 @@ export default function GroupsPage() {
       )}
 
       <section className="mt-12 rounded-2xl border border-rule px-5 py-5">
-        <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
-          You
-        </p>
+        <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">You</p>
         <div className="mt-4 flex items-center gap-3">
           <Avatar name={me?.name ?? 'You'} />
           <input
             className={inputClass}
             value={myName}
-                maxLength={80}
+            maxLength={80}
             onChange={(event) => setNameDraft(event.target.value)}
             aria-label="Your name"
             placeholder="Your name"
@@ -234,8 +232,8 @@ export default function GroupsPage() {
           {profileDirty ? 'Save' : 'Saved'}
         </Button>
         <p className="mt-3 text-xs leading-relaxed text-muted">
-          A group stays on this device until you share it. Once you do, everyone in it
-          keeps their own copy and balances stay in step.
+          A group stays on this device until you share it. Once you do, everyone in it keeps
+          their own copy and balances stay in step.
         </p>
       </section>
 

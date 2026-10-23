@@ -44,7 +44,7 @@ commit; all must pass, and the test count must not drop.
       `package.json` becomes a workspace root; scripts proxy to `apps/web` (`npm test -w apps/web`
       etc.). Update CLAUDE.md and README paths in the same commit. Vercel's Root Directory must be
       changed to `apps/web` **at merge time, not before** (see "Release steps").
-- [ ] **1.3 `packages/core`.** Move the platform-free modules (list above) into `packages/core/src`,
+- [x] **1.3 `packages/core`.** Move the platform-free modules (list above) into `packages/core/src`,
       export them from `@baaki/core`, point web imports at it, move their tests into
       `packages/core/tests`. Behaviour unchanged.
 - [ ] **1.4 Store adapter.** `store.ts` takes a `StorageLike` (`getItem`/`setItem`/`removeItem`,
@@ -175,3 +175,12 @@ commit; all must pass, and the test count must not drop.
   the monorepo root, since a nested checkout (git worktree) has two lockfiles to guess between.
   Root `npm test` / `typecheck` / `lint` run every workspace (`--workspaces --if-present`), not
   only `apps/web`, so core and mobile are checked by the same three commands.
+- 2026-10-23 (1.3): `@baaki/core` exports `{ ".": "./src/index.ts", "./*": "./src/*.ts" }` and
+  ships source; web lists it in `transpilePackages`. Apps import by subpath
+  (`@baaki/core/money`, `@baaki/core/ledger/balances`); the index re-exports only the pure
+  money core (money, split, fx, format, ledger, upi/link, store types, payload types). Two names
+  collide there: `Allocation` is the ledger's, the stored one is `StoredAllocation`. Core's
+  eslint config bans `next`, `node:*`, `react-dom`, `react-native` imports and the DOM globals
+  (`window`, `document`, `localStorage`, `sessionStorage`, `navigator`, `location`) in `src`;
+  its tsconfig keeps the DOM lib only for `fetch`/`Headers` types. The money core's tests moved
+  with it (core: 9 files, 109 tests; web keeps the store, payment-id and database tests).

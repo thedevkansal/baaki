@@ -6,12 +6,12 @@ import { Sheet } from '@/components/ui/sheet'
 import { Field, inputClass } from '@/components/ui/field'
 import { QrCode } from '@/components/ui/qr-code'
 import { cn } from '@/lib/cn'
-import { formatMoney } from '@/lib/format'
-import type { Money } from '@/lib/money'
-import { detectPlatform, isValidVpa, settleRoute } from '@/lib/upi/link'
+import { formatMoney } from '@baaki/core/format'
+import type { Money } from '@baaki/core/money'
+import { detectPlatform, isValidVpa, settleRoute } from '@baaki/core/upi/link'
 import { proposeSettlement, setPersonVpa } from '@/lib/store/store'
 import { sendNudge } from '@/lib/sync/actions'
-import type { Person } from '@/lib/store/types'
+import type { Person } from '@baaki/core/store/types'
 
 export function SettleSheet({
   open,
@@ -108,10 +108,10 @@ export function SettleSheet({
               </p>
               <p className="mt-1 font-mono text-sm">{theirs}</p>
               {/**
-                * Only true once they have joined. A UPI ID on somebody who
-                * has not was typed by whoever set the group up, and saying
-                * otherwise is the one claim here that sends money astray.
-                */}
+               * Only true once they have joined. A UPI ID on somebody who
+               * has not was typed by whoever set the group up, and saying
+               * otherwise is the one claim here that sends money astray.
+               */}
               <p
                 className={cn(
                   'mt-2 text-xs leading-relaxed',
@@ -126,14 +126,14 @@ export function SettleSheet({
           ) : (
             <div className="rounded-xl border border-rule px-4 py-4">
               {/**
-                * A UPI ID is required to join, so somebody without one has
-                * almost always not joined: they are a name you typed, with no
-                * device to be asked anything. Sending them the group is the
-                * thing to do, and it collects their UPI ID on the way in.
-                *
-                * The ask survives for the case that is left: somebody who
-                * joined and then cleared their UPI ID.
-                */}
+               * A UPI ID is required to join, so somebody without one has
+               * almost always not joined: they are a name you typed, with no
+               * device to be asked anything. Sending them the group is the
+               * thing to do, and it collects their UPI ID on the way in.
+               *
+               * The ask survives for the case that is left: somebody who
+               * joined and then cleared their UPI ID.
+               */}
               <p className="text-sm leading-relaxed">
                 {joined
                   ? `${to.name} has no UPI ID on their account.`
@@ -145,10 +145,10 @@ export function SettleSheet({
                   : 'Send them the group. They put in their own name and UPI ID as they join, which is the only way either is right.'}
               </p>
               {/**
-                * The ask reaches them inside Baaki rather than asking you to
-                * go and chase them through some other app, which is the
-                * friction this whole product exists to remove.
-                */}
+               * The ask reaches them inside Baaki rather than asking you to
+               * go and chase them through some other app, which is the
+               * friction this whole product exists to remove.
+               */}
               {joined ? (
                 <Button
                   size="sm"
@@ -240,11 +240,11 @@ export function SettleSheet({
             )}
 
             {/**
-              * A QR is not a desktop consolation prize. On a phone it is how
-              * you pay from a second device, or hand the screen to somebody
-              * standing next to you, and it carries the same prefilled payload
-              * as the deep link.
-              */}
+             * A QR is not a desktop consolation prize. On a phone it is how
+             * you pay from a second device, or hand the screen to somebody
+             * standing next to you, and it carries the same prefilled payload
+             * as the deep link.
+             */}
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
               {route.kind !== 'qr' && (
                 <button

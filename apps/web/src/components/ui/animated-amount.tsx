@@ -3,8 +3,8 @@
 import { useEffect, useRef } from 'react'
 import { useReducedMotion } from 'motion/react'
 import { cn } from '@/lib/cn'
-import { balanceTone, formatMoney } from '@/lib/format'
-import { money, type Money } from '@/lib/money'
+import { balanceTone, formatMoney } from '@baaki/core/format'
+import { money, type Money } from '@baaki/core/money'
 
 export interface AnimatedAmountProps {
   value: Money

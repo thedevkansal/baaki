@@ -5,8 +5,8 @@ import {
   isValidVpa,
   settleRoute,
   type UpiLinkInput,
-} from '@/lib/upi/link'
-import { fromMajor, money } from '@/lib/money'
+} from '@baaki/core/upi/link'
+import { fromMajor, money } from '@baaki/core/money'
 
 const BASE: UpiLinkInput = {
   vpa: 'priya@okhdfcbank',

@@ -5,9 +5,9 @@ import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Field, inputClass } from '@/components/ui/field'
 import { Sheet } from '@/components/ui/sheet'
-import { formatMoney } from '@/lib/format'
-import { money } from '@/lib/money'
-import { parseSplitwiseCsv, type ImportResult } from '@/lib/import-splitwise'
+import { formatMoney } from '@baaki/core/format'
+import { money } from '@baaki/core/money'
+import { parseSplitwiseCsv, type ImportResult } from '@baaki/core/import-splitwise'
 import { importGroup } from '@/lib/store/store'
 
 /**

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { addMonth, addWeek, describeDue, dueOccurrences, nextDate } from '@/lib/recurring'
+import {
+  addMonth,
+  addWeek,
+  describeDue,
+  dueOccurrences,
+  nextDate,
+} from '@baaki/core/recurring'
 
 describe('stepping a week', () => {
   it('crosses month and year boundaries', () => {
@@ -55,7 +61,9 @@ describe('what has come due', () => {
   })
 
   it('offers nothing before the next one is due', () => {
-    expect(dueOccurrences('2026-09-01', 'monthly', ['2026-09-01'], '2026-09-07')).toEqual([])
+    expect(dueOccurrences('2026-09-01', 'monthly', ['2026-09-01'], '2026-09-07')).toEqual(
+      [],
+    )
   })
 
   it('includes one falling exactly on today', () => {

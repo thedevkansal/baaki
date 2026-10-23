@@ -41,10 +41,10 @@ const {
   updateExpense,
 } = await import('@/lib/store/store')
 
-const { netBalances } = await import('@/lib/ledger/balances')
+const { netBalances } = await import('@baaki/core/ledger/balances')
 const { refOf } = await import('@/lib/store/use-store')
-const { buildShares } = await import('@/lib/split')
-const { fromMajor, money } = await import('@/lib/money')
+const { buildShares } = await import('@baaki/core/split')
+const { fromMajor, money } = await import('@baaki/core/money')
 
 const INR = 'INR'
 

@@ -5,13 +5,13 @@ import { Avatar, Field, SegmentedControl, inputClass } from '@/components/ui/fie
 import { Button } from '@/components/ui/button'
 import { Sheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/cn'
-import { formatMoney } from '@/lib/format'
-import { FALLBACK_RATES_TO_INR, SUPPORTED_CURRENCIES, convertMoney } from '@/lib/fx'
-import { fromMajor, money, sum, toMajorString, zero, type Money } from '@/lib/money'
-import { REPEAT_LABELS, type Repeat } from '@/lib/recurring'
-import { SPLIT_MODES, buildShares, evaluateAmount, type SplitMode } from '@/lib/split'
+import { formatMoney } from '@baaki/core/format'
+import { FALLBACK_RATES_TO_INR, SUPPORTED_CURRENCIES, convertMoney } from '@baaki/core/fx'
+import { fromMajor, money, sum, toMajorString, zero, type Money } from '@baaki/core/money'
+import { REPEAT_LABELS, type Repeat } from '@baaki/core/recurring'
+import { SPLIT_MODES, buildShares, evaluateAmount, type SplitMode } from '@baaki/core/split'
 import { addExpense, updateExpense } from '@/lib/store/store'
-import { CATEGORIES, type Expense, type Person } from '@/lib/store/types'
+import { CATEGORIES, type Expense, type Person } from '@baaki/core/store/types'
 
 export function AddExpenseSheet({
   open,

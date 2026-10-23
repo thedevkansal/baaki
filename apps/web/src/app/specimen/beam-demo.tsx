@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { BalanceBeam, type BeamSegment } from '@/components/beam/balance-beam'
-import { fromMajor, money } from '@/lib/money'
+import { fromMajor, money } from '@baaki/core/money'
 
 const INR = 'INR'
 

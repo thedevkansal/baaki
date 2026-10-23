@@ -1,8 +1,8 @@
 import { Ruler, SectionMark } from '@/components/ui/ruler'
-import { netBalances } from '@/lib/ledger/balances'
-import type { ExpenseEntry, ParticipantRef } from '@/lib/ledger/types'
-import { formatMoney } from '@/lib/format'
-import { fromMajor, money, splitEqually, type Money } from '@/lib/money'
+import { netBalances } from '@baaki/core/ledger/balances'
+import type { ExpenseEntry, ParticipantRef } from '@baaki/core/ledger/types'
+import { formatMoney } from '@baaki/core/format'
+import { fromMajor, money, splitEqually, type Money } from '@baaki/core/money'
 
 const INR = 'INR'
 const YOU = 'user:you' as ParticipantRef

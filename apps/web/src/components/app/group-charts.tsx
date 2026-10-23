@@ -3,9 +3,9 @@
 import { useMemo } from 'react'
 import { SectionMark } from '@/components/ui/ruler'
 import { cn } from '@/lib/cn'
-import { formatMoney } from '@/lib/format'
-import { money } from '@/lib/money'
-import type { Expense, Person } from '@/lib/store/types'
+import { formatMoney } from '@baaki/core/format'
+import { money } from '@baaki/core/money'
+import type { Expense, Person } from '@baaki/core/store/types'
 
 /**
  * Charts, free.

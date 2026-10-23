@@ -5,12 +5,12 @@ import { Avatar, inputClass } from '@/components/ui/field'
 import { Button } from '@/components/ui/button'
 import { Sheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/cn'
-import { formatMoney } from '@/lib/format'
-import { money, type Money } from '@/lib/money'
+import { formatMoney } from '@baaki/core/format'
+import { money, type Money } from '@baaki/core/money'
 import { removePersonFromGroup, renamePerson, setPersonVpa } from '@/lib/store/store'
 import { makeAdmin } from '@/lib/sync/actions'
-import { isValidVpa } from '@/lib/upi/link'
-import type { Expense, Group, Person } from '@/lib/store/types'
+import { isValidVpa } from '@baaki/core/upi/link'
+import type { Expense, Group, Person } from '@baaki/core/store/types'
 
 /**
  * One person, and only what you have in common with them.
@@ -256,10 +256,10 @@ export function PersonSheet({
             )}
 
             {/**
-              * One Save for both. The UPI field used to write on every
-              * keystroke, which sent a push per character and meant the Save
-              * button beside it was only ever saving the name.
-              */}
+             * One Save for both. The UPI field used to write on every
+             * keystroke, which sent a push per character and meant the Save
+             * button beside it was only ever saving the name.
+             */}
             <Button
               size="sm"
               className="mt-3"
@@ -276,8 +276,8 @@ export function PersonSheet({
 
             {!isMe && canRename && (
               <p className="mt-3 text-xs leading-relaxed text-muted">
-                A placeholder until they open the invite. Once they do, their name and
-                UPI ID are theirs to set.
+                A placeholder until they open the invite. Once they do, their name and UPI
+                ID are theirs to set.
               </p>
             )}
           </div>
@@ -320,16 +320,16 @@ export function PersonSheet({
             )}
 
             {/**
-              * A button that cannot do anything is worse than no button: it
-              * reads as broken rather than as refused. When somebody is on a
-              * bill, the thing standing in the way is the bill, so say that and
-              * say how many.
-              */}
+             * A button that cannot do anything is worse than no button: it
+             * reads as broken rather than as refused. When somebody is on a
+             * bill, the thing standing in the way is the bill, so say that and
+             * say how many.
+             */}
             {onSomething ? (
               <p className="mt-4 text-xs leading-relaxed text-muted">
                 {person.name} is on {shared.length} {shared.length === 1 ? 'bill' : 'bills'}{' '}
-                here, so they cannot be taken out: their share would be owed by nobody.
-                Take them off those bills first, or delete the bills.
+                here, so they cannot be taken out: their share would be owed by nobody. Take
+                them off those bills first, or delete the bills.
               </p>
             ) : (
               <>

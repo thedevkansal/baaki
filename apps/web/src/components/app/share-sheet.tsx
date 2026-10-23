@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Sheet } from '@/components/ui/sheet'
 import { getState, markShared } from '@/lib/store/store'
 import { useAppState } from '@/lib/store/use-store'
-import type { Group } from '@/lib/store/types'
-import { payloadFor, type JoinLink } from '@/lib/sync/payload'
+import type { Group } from '@baaki/core/store/types'
+import { payloadFor, type JoinLink } from '@baaki/core/sync/payload'
 import { inviteLink, resetInviteLink, shareGroup } from '@/lib/sync/actions'
 
 /**
@@ -125,14 +125,14 @@ export function ShareSheet({
               {copied === 'invite' ? 'Copied' : 'Copy link'}
             </Button>
             <p className="text-xs leading-relaxed text-muted">
-              Send it to everyone. Each person says who they are and gives their own UPI
-              ID, so neither is yours to get wrong.
+              Send it to everyone. Each person says who they are and gives their own UPI ID,
+              so neither is yours to get wrong.
             </p>
             {/**
-              * The way to take back a link that went somewhere it should not
-              * have. Admins only, because everybody still to join then needs
-              * the new one.
-              */}
+             * The way to take back a link that went somewhere it should not
+             * have. Admins only, because everybody still to join then needs
+             * the new one.
+             */}
             {group.shared && group.owner && (
               <button
                 type="button"
@@ -152,7 +152,9 @@ export function ShareSheet({
                 }}
                 className="text-xs text-muted underline-offset-4 transition-colors hover:text-neg hover:underline disabled:opacity-60"
               >
-                {resetting ? 'Making a new link…' : 'Stop this link working and make a new one'}
+                {resetting
+                  ? 'Making a new link…'
+                  : 'Stop this link working and make a new one'}
               </button>
             )}
           </div>
@@ -193,8 +195,8 @@ export function ShareSheet({
         {invite && (
           <p className="text-xs leading-relaxed text-muted">
             Anyone with this link can join, so send it to the group and not to a public
-            place. Somebody already in keeps their seat: the link cannot be used to take
-            a name that is taken.
+            place. Somebody already in keeps their seat: the link cannot be used to take a
+            name that is taken.
           </p>
         )}
       </div>

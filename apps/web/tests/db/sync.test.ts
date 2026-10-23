@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '@/db/schema'
 import type { Db } from '@/db/queries'
-import type { GroupPayload } from '@/lib/sync/payload'
+import type { GroupPayload } from '@baaki/core/sync/payload'
 
 /**
  * The sync actions are the only thing standing between a browser and the

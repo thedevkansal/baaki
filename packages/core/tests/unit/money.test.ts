@@ -9,7 +9,7 @@ import {
   sub,
   sum,
   toMajorString,
-} from '@/lib/money'
+} from '@baaki/core/money'
 
 const INR = 'INR'
 

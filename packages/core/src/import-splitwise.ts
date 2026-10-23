@@ -83,7 +83,7 @@ function parseAmount(raw: string, currency: string): bigint | null {
 export function parseSplitwiseCsv(text: string): ImportResult {
   const warnings: string[] = []
   const lines = text
-    .replace(/^﻿/, '')
+    .replace(/^\uFEFF/, '')
     .split(/\r?\n/)
     .filter((line) => line.trim() !== '')
 

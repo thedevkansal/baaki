@@ -1,8 +1,12 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core'
 import * as schema from './schema'
-import type { ExpenseEntry, ParticipantRef, SettlementEntry } from '../lib/ledger/types'
-import { money, type Money } from '../lib/money'
+import type {
+  ExpenseEntry,
+  ParticipantRef,
+  SettlementEntry,
+} from '@baaki/core/ledger/types'
+import { money, type Money } from '@baaki/core/money'
 
 /**
  * The data layer, written against Drizzle's database interface rather than a
@@ -239,7 +243,9 @@ export async function loadGroupLedger(
   const settlementRows = await db
     .select()
     .from(schema.settlements)
-    .where(and(eq(schema.settlements.groupId, groupId), isNull(schema.settlements.deletedAt)))
+    .where(
+      and(eq(schema.settlements.groupId, groupId), isNull(schema.settlements.deletedAt)),
+    )
 
   const group_ = group
   const bucket = (rows: typeof payerRows) => {

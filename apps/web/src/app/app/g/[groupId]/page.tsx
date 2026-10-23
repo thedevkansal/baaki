@@ -13,9 +13,9 @@ import { Button } from '@/components/ui/button'
 import { Avatar, Field, SegmentedControl, inputClass } from '@/components/ui/field'
 import { Sheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/cn'
-import { formatMoney } from '@/lib/format'
-import { money, type Money } from '@/lib/money'
-import { describeDue, dueOccurrences } from '@/lib/recurring'
+import { formatMoney } from '@baaki/core/format'
+import { money, type Money } from '@baaki/core/money'
+import { describeDue, dueOccurrences } from '@baaki/core/recurring'
 import {
   addDueOccurrences,
   addPerson,
@@ -26,7 +26,7 @@ import {
 import { personIdOf, useGroupLedger } from '@/lib/store/use-store'
 import { useGroupSync } from '@/lib/sync/use-sync'
 import { answerSettlement, reproposeSettlement } from '@/lib/sync/actions'
-import type { Person } from '@/lib/store/types'
+import type { Person } from '@baaki/core/store/types'
 
 type Tab = 'balances' | 'activity' | 'charts'
 
@@ -195,7 +195,7 @@ export default function GroupPage({ params }: PageProps<'/app/g/[groupId]'>) {
               aria-label="Group settings"
               className="shrink-0 rounded-full p-1.5 text-muted transition-colors hover:bg-paper-sunken hover:text-ink"
             >
-{/* Sliders. The old glyph was a circle with rays, which is a sun. */}
+              {/* Sliders. The old glyph was a circle with rays, which is a sun. */}
               <svg
                 viewBox="0 0 24 24"
                 width="18"
@@ -429,9 +429,9 @@ export default function GroupPage({ params }: PageProps<'/app/g/[groupId]'>) {
           })}
           {!group.shared && pending.some((s) => s.toId !== myId) && (
             <li className="px-1 text-xs leading-relaxed text-muted">
-              This group is only on this device, so a payment between two other
-              people moves when you record that it did. Share the group and each
-              person answers for themselves.
+              This group is only on this device, so a payment between two other people moves
+              when you record that it did. Share the group and each person answers for
+              themselves.
             </li>
           )}
           {group.shared && pending.some((s) => s.fromId === myId) && (
@@ -522,7 +522,10 @@ export default function GroupPage({ params }: PageProps<'/app/g/[groupId]'>) {
                   // The server lets only the two people in a payment, or an
                   // admin, undo it, so nobody else is offered the button.
                   const canUndo =
-                    !group.shared || iPaid || settlement.toId === myId || group.owner === true
+                    !group.shared ||
+                    iPaid ||
+                    settlement.toId === myId ||
+                    group.owner === true
                   return (
                     <li
                       key={settlement.id}
@@ -667,10 +670,10 @@ export default function GroupPage({ params }: PageProps<'/app/g/[groupId]'>) {
               meId={myId}
               nameOf={ledger.nameOf}
               groupId={groupId}
-            group={group}
-            settledWith={settlements.some(
-              (s) => s.fromId === viewing || s.toId === viewing,
-            )}
+              group={group}
+              settledWith={settlements.some(
+                (s) => s.fromId === viewing || s.toId === viewing,
+              )}
               onSettle={
                 pair && pair.amount.minor < 0n
                   ? () => {
@@ -686,9 +689,7 @@ export default function GroupPage({ params }: PageProps<'/app/g/[groupId]'>) {
           )
         })()}
 
-      {shareOpen && (
-        <ShareSheet open onOpenChange={setShareOpen} group={group} />
-      )}
+      {shareOpen && <ShareSheet open onOpenChange={setShareOpen} group={group} />}
 
       {settingsOpen && (
         <GroupSettingsSheet

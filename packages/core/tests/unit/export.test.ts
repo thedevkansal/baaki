@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { buildGroupCsv, csvFilename, describeExport, text, toCsvRow } from '@/lib/export'
-import type { Expense, Person, Settlement } from '@/lib/store/types'
+import {
+  buildGroupCsv,
+  csvFilename,
+  describeExport,
+  text,
+  toCsvRow,
+} from '@baaki/core/export'
+import type { Expense, Person, Settlement } from '@baaki/core/store/types'
 
 const members: Person[] = [
   { id: 'p1', name: 'You' },

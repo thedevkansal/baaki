@@ -5,7 +5,11 @@ import { headers } from 'next/headers'
 import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { getDb, isDatabaseConfigured } from '@/db/client'
 import { deviceId } from '@/lib/auth/device'
-import { canEncryptPaymentIds, decryptPaymentId, encryptPaymentId } from '@/lib/auth/payment-id'
+import {
+  canEncryptPaymentIds,
+  decryptPaymentId,
+  encryptPaymentId,
+} from '@/lib/auth/payment-id'
 import {
   accountVpa,
   callerUserId,
@@ -23,9 +27,9 @@ import {
   settlements,
 } from '@/db/schema'
 import { allowed } from '@/lib/rate-limit'
-import { isValidVpa } from '@/lib/upi/link'
-import type { GroupPayload, JoinLink, Nudge } from './payload'
-import { checkPayload } from './validate'
+import { isValidVpa } from '@baaki/core/upi/link'
+import type { GroupPayload, JoinLink, Nudge } from '@baaki/core/sync/payload'
+import { checkPayload } from '@baaki/core/sync/validate'
 
 type Db = ReturnType<typeof getDb>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
@@ -107,7 +111,10 @@ export async function shareGroup(
   const checked = checkPayload(payload)
   if (!checked.ok) {
     console.error('shareGroup refused a payload', checked.issue)
-    return { ok: false, message: 'This copy of the group has something the server cannot accept.' }
+    return {
+      ok: false,
+      message: 'This copy of the group has something the server cannot accept.',
+    }
   }
 
   const db = getDb()
@@ -696,7 +703,11 @@ async function readGroup(
   serverGroupId: string,
   who?: Caller,
 ): Promise<GroupPayload | null> {
-  const [group] = await db.select().from(groups).where(eq(groups.id, serverGroupId)).limit(1)
+  const [group] = await db
+    .select()
+    .from(groups)
+    .where(eq(groups.id, serverGroupId))
+    .limit(1)
   if (!group) return null
 
   const seats = await db
@@ -938,9 +949,15 @@ export async function answerSettlement(
   if (!seat) return { ok: false, message: 'This device is not in that group.' }
 
   const [row] = await db
-    .select({ id: settlements.id, toParticipantId: settlements.toParticipantId, status: settlements.status })
+    .select({
+      id: settlements.id,
+      toParticipantId: settlements.toParticipantId,
+      status: settlements.status,
+    })
     .from(settlements)
-    .where(and(eq(settlements.groupId, group.id), eq(settlements.localId, settlementLocalId)))
+    .where(
+      and(eq(settlements.groupId, group.id), eq(settlements.localId, settlementLocalId)),
+    )
     .limit(1)
 
   if (!row) return { ok: false, message: 'That payment is not on the server yet.' }
@@ -991,7 +1008,9 @@ export async function reproposeSettlement(
       status: settlements.status,
     })
     .from(settlements)
-    .where(and(eq(settlements.groupId, group.id), eq(settlements.localId, settlementLocalId)))
+    .where(
+      and(eq(settlements.groupId, group.id), eq(settlements.localId, settlementLocalId)),
+    )
     .limit(1)
 
   if (!row) return { ok: false, message: 'That payment is not on the server.' }
@@ -1028,7 +1047,8 @@ export async function removeParticipant(
   if (!group) return { ok: false, message: 'That group is not shared.' }
 
   const seat = await adminSeat(db, group.id, await caller(db))
-  if (!seat) return { ok: false, message: 'Only an admin of this group can remove someone.' }
+  if (!seat)
+    return { ok: false, message: 'Only an admin of this group can remove someone.' }
   if (seat.localId === personLocalId) {
     return { ok: false, message: 'You cannot remove yourself from your own group.' }
   }
@@ -1204,10 +1224,16 @@ export async function leaveGroup(
           eq(participants.id, seat.id),
           or(
             exists(
-              tx.select().from(expensePayers).where(eq(expensePayers.participantId, seat.id)),
+              tx
+                .select()
+                .from(expensePayers)
+                .where(eq(expensePayers.participantId, seat.id)),
             ),
             exists(
-              tx.select().from(expenseShares).where(eq(expenseShares.participantId, seat.id)),
+              tx
+                .select()
+                .from(expenseShares)
+                .where(eq(expenseShares.participantId, seat.id)),
             ),
             exists(
               tx
@@ -1228,7 +1254,13 @@ export async function leaveGroup(
     if (onSomething) {
       await tx
         .update(participants)
-        .set({ deviceId: null, userId: null, claimedAt: null, role: 'member', leftAt: new Date() })
+        .set({
+          deviceId: null,
+          userId: null,
+          claimedAt: null,
+          role: 'member',
+          leftAt: new Date(),
+        })
         .where(eq(participants.id, seat.id))
     } else {
       await tx.delete(participants).where(eq(participants.id, seat.id))

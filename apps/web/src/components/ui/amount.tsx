@@ -1,6 +1,6 @@
 import { cn } from '@/lib/cn'
-import { balanceTone, formatMoney } from '@/lib/format'
-import type { Money } from '@/lib/money'
+import { balanceTone, formatMoney } from '@baaki/core/format'
+import type { Money } from '@baaki/core/money'
 
 type AmountSize = 'display' | 'title' | 'body' | 'small'
 

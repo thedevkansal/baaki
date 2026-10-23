@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSplitwiseCsv, splitCsvLine } from '@/lib/import-splitwise'
+import { parseSplitwiseCsv, splitCsvLine } from '@baaki/core/import-splitwise'
 
 /** A file shaped the way Splitwise exports one: a group per file. */
 const EXPORT = [
@@ -131,7 +131,9 @@ describe('reading an export', () => {
 
   it('refuses a file with a header but no readable bills', () => {
     expect(() =>
-      parseSplitwiseCsv('Date,Description,Category,Cost,Currency,Alice,Bob\nTotal balance,,,0.00,INR,0.00,0.00'),
+      parseSplitwiseCsv(
+        'Date,Description,Category,Cost,Currency,Alice,Bob\nTotal balance,,,0.00,INR,0.00,0.00',
+      ),
     ).toThrow(/No expenses/)
   })
 })

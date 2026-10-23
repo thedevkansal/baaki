@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Field, inputClass } from '@/components/ui/field'
-import { isValidVpa } from '@/lib/upi/link'
+import { isValidVpa } from '@baaki/core/upi/link'
 import { applyPulledGroup } from '@/lib/store/store'
 import { joinGroup, previewInvite, type InvitePreview } from '@/lib/sync/actions'
 
@@ -154,19 +154,23 @@ export function JoinFlow({ token }: { token: string }) {
         </Field>
 
         {/**
-          * Not optional. It is the whole point: without it, everybody who owes
-          * this person has to leave the app, find them some other way and type
-          * an amount from memory, which is the thing being fixed. Asked for
-          * once, here, by the only person who can get it right.
-          */}
+         * Not optional. It is the whole point: without it, everybody who owes
+         * this person has to leave the app, find them some other way and type
+         * an amount from memory, which is the thing being fixed. Asked for
+         * once, here, by the only person who can get it right.
+         */}
         <Field
           label="Your UPI ID"
           hint={
             preview.knownVpa
-              ? "From your account. Change it here if this group should use a different one."
-              : "What people tap to pay you, with the amount already filled in."
+              ? 'From your account. Change it here if this group should use a different one.'
+              : 'What people tap to pay you, with the amount already filled in.'
           }
-          error={vpaLooksWrong ? 'That does not look like a UPI ID. Example: rahul@okhdfcbank' : undefined}
+          error={
+            vpaLooksWrong
+              ? 'That does not look like a UPI ID. Example: rahul@okhdfcbank'
+              : undefined
+          }
         >
           <input
             className={inputClass}

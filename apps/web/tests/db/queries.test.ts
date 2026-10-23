@@ -13,9 +13,9 @@ import {
   softDeleteExpense,
   type Db,
 } from '@/db/queries'
-import { netBalances, pairwiseDebts } from '@/lib/ledger/balances'
-import { simplify } from '@/lib/ledger/simplify'
-import { fromMajor, splitEqually } from '@/lib/money'
+import { netBalances, pairwiseDebts } from '@baaki/core/ledger/balances'
+import { simplify } from '@baaki/core/ledger/simplify'
+import { fromMajor, splitEqually } from '@baaki/core/money'
 
 /**
  * The query layer, run against the real engine.

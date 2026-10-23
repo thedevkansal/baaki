@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildShares, evaluateAmount, type SplitParticipant } from '@/lib/split'
-import { fromMajor, sum } from '@/lib/money'
+import { buildShares, evaluateAmount, type SplitParticipant } from '@baaki/core/split'
+import { fromMajor, sum } from '@baaki/core/money'
 
 const INR = 'INR'
 

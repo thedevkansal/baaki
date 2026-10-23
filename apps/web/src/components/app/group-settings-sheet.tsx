@@ -5,9 +5,9 @@ import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Field, inputClass } from '@/components/ui/field'
 import { Sheet } from '@/components/ui/sheet'
-import { buildGroupCsv, csvFilename, describeExport } from '@/lib/export'
+import { buildGroupCsv, csvFilename, describeExport } from '@baaki/core/export'
 import { deleteGroup, updateGroup } from '@/lib/store/store'
-import type { Expense, Group, Person, Settlement } from '@/lib/store/types'
+import type { Expense, Group, Person, Settlement } from '@baaki/core/store/types'
 
 export function GroupSettingsSheet({
   open,
@@ -145,18 +145,18 @@ export function GroupSettingsSheet({
         {group.shared ? (
           <>
             {/**
-              * Two different acts, kept apart. Leaving tidies your own list
-              * and touches nobody else; deleting for everyone takes the group
-              * off every phone in it. One button used to do whichever the
-              * role said, and an admin tidying up deleted the whole flat.
-              */}
+             * Two different acts, kept apart. Leaving tidies your own list
+             * and touches nobody else; deleting for everyone takes the group
+             * off every phone in it. One button used to do whichever the
+             * role said, and an admin tidying up deleted the whole flat.
+             */}
             <div className="rounded-xl border border-rule px-4 py-4">
               <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
                 Leave this group
               </p>
               <p className="mt-2 text-sm leading-relaxed text-muted">
-                Takes it off this device. Everyone else keeps it, and your bills stay in
-                it so their balances still add up. The invite link brings you back.
+                Takes it off this device. Everyone else keeps it, and your bills stay in it
+                so their balances still add up. The invite link brings you back.
               </p>
               {confirming === 'leave' ? (
                 <ConfirmRow

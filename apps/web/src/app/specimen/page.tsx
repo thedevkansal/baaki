@@ -1,5 +1,5 @@
 import { Amount } from '@/components/ui/amount'
-import { fromMajor, money } from '@/lib/money'
+import { fromMajor, money } from '@baaki/core/money'
 import { BeamDemo } from './beam-demo'
 
 /** The design system on one page, for working on it. Not for search engines. */
