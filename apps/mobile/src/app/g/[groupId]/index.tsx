@@ -35,6 +35,7 @@ import {
 } from '@/lib/group/activity'
 import { netCaption } from '@/lib/group/beam'
 import { calmError } from '@/lib/group/errors'
+import { useGroupSync } from '@/lib/use-sync'
 import { explainTransfer } from '@/lib/group/why'
 import { useColors } from '@/theme/theme'
 import { space } from '@/theme/tokens'
@@ -80,8 +81,7 @@ export default function GroupScreen() {
   const { group, members, myId, expenses, settlements, yourNet, yourSplit } = ledger
 
   // Above the not-found return: hooks run in the same order on every render.
-  // TODO(2.6): useGroupSync(groupId, shared) from '@/lib/use-sync', i.e.
-  // useGroupSync(groupId, Boolean(group?.shared)), wired at merge.
+  useGroupSync(groupId, Boolean(group?.shared))
 
   const activity = useMemo(
     () => buildActivity(expenses, settlements),

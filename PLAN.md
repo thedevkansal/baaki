@@ -107,7 +107,7 @@ commit; all must pass, and the test count must not drop.
 - [x] **2.4 Design system.** NativeWind with the web's tokens (`src/styles/tokens.css`): paper, ink,
       teal (owed to you), plum (you owe). Fonts: Bricolage Grotesque, Schibsted Grotesk, IBM Plex
       Mono, Anek Devanagari via `expo-font`. Reanimated for motion.
-- [ ] **2.5 Screens**, matching the web flows:
+- [x] **2.5 Screens**, matching the web flows:
       - Groups list (totals, sample trip, create group, import)
       - Group: balance beam, settle-with list, "Why this?", People / Activity / Charts tabs, search
       - Add/edit bill (calculator, currencies, all five split modes, several payers, repeats)
@@ -115,7 +115,7 @@ commit; all must pass, and the test count must not drop.
       - Person sheet, group settings (rename, simplify, export, leave / delete for everyone)
       - Profile: name and UPI ID
       - Join by link
-- [ ] **2.6 Sync.** Outbox drain on change, app foreground and reconnect (`AppState`, NetInfo);
+- [x] **2.6 Sync.** Outbox drain on change, app foreground and reconnect (`AppState`, NetInfo);
       pull every 20 s while foregrounded; account restore after sign-in.
 - [ ] **2.7 Deep links.** Android App Links for `https://baaki.live/join/*`: intent filter in
       `app.json`, plus `apps/web/public/.well-known/assetlinks.json` with the signing cert SHA-256
@@ -312,3 +312,33 @@ commit; all must pass, and the test count must not drop.
   the app needs a local site (`npm run dev` on the PC, phone pointed at `http://<pc-ip>:3000`).
   `src/lib/api.ts` holds the one API client and the one sync engine, with identity headers read
   from SecureStore per request.
+- 2026-10-24 (2.5): every web flow has a phone screen, built by four parallel agents and merged:
+  home (`index`), `new-group`, `import`, `profile`, group (`g/[groupId]`), `person/[personId]`,
+  `settings`, `add` (`?expenseId=` edits), `settle` (`?with=`), `join/[token]`. Pure logic lives in
+  `apps/mobile/src/lib/{groups,group,bill,settle}` with Vitest tests (163 mobile tests). Not yet run
+  on a device. Deviations from the site, all deliberate:
+  - Home shows one overall total per currency (the site only when every group is in rupees);
+    UPI-ID asks open the profile; the profile has "Reset everything" (the site has none).
+  - New group adds people one row at a time; currency and "which one is you" (import) are chips.
+    Import picks a file (Android labels CSVs inconsistently, so several MIME types are accepted)
+    or takes pasted text; if the phone has no name yet it takes the imported "you"'s name.
+  - Bill amounts use a custom calculator keypad (phones have no × or ÷); it builds the same
+    expression the site's field does, so core's `evaluateAmount` is still the only float. Dates
+    are typed or stepped (no native date picker in the build) from the phone's local day, where
+    the site uses the UTC date. Save says why it is disabled. Deleting a bill is behind a confirm.
+  - Settle never gates on `Linking.canOpenURL` (Android 11+ hides UPI apps from it without a
+    `<queries>` entry): it opens the `upi://pay` link and falls back to a QR (react-native-svg from
+    `qrcode`'s matrix, ink and paper swapped in dark mode so scanners see dark on light). "Paid
+    by bank transfer" records `bank`; "I paid" records `other` when there is no UPI route. In a
+    group that lives only on this phone, your own pending payment can be marked received.
+  - The group screen keeps the site's pending/disputed panels and also lists every payment in
+    Activity with its status. Payee confirm lives on both the group and settle screens. Invite is
+    the first section of settings. Currency stays read-only even before sharing.
+  - Join matches "already in" by group and person name, since the preview carries no group id.
+  - Local primitives were made per area (`ScreenHeader`, `Choices`/`Chip`, `Segmented`,
+    `ConfirmRow`); promoting the duplicates into `components/ui` is a follow-up. The bill form
+    derivation and date helpers should move into `@baaki/core` so the site shares them.
+- 2026-10-24 (2.6): `apps/mobile/src/lib/use-sync.ts` (`useAppSync` at the root, `useGroupSync`
+  on the group screen) wires the shared engine to AppState and NetInfo. Testing sync on a phone
+  needs a server with `/api/v1` and a **separate test database**: the local `.env.local` points at
+  production Supabase, so the phone must not be pointed at a local dev server using it.
