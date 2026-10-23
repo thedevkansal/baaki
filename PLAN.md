@@ -96,7 +96,7 @@ commit; all must pass, and the test count must not drop.
 - [x] **2.1 Scaffold** `apps/mobile` with the current Expo SDK (56 or newer; check the changelog),
       Expo Router, TypeScript, New Architecture. Package/app id `live.baaki.app`. Runs in Expo Go or
       a dev build on an Android device or emulator.
-- [ ] **2.2 Hermes checks** (write tiny tests or a debug screen): `BigInt` arithmetic, `formatMoney`
+- [x] **2.2 Hermes checks** (write tiny tests or a debug screen): `BigInt` arithmetic, `formatMoney`
       (it feeds a decimal string to `Intl.NumberFormat`; confirm Hermes formats it exactly, or add a
       core-side formatter), `crypto.randomUUID` (use `expo-crypto` if missing).
 - [ ] **2.3 Storage.** `react-native-mmkv` (synchronous, fits `StorageLike`) for state and outbox;
@@ -191,3 +191,20 @@ commit; all must pass, and the test count must not drop.
   `react-native-gesture-handler`, `-reanimated` and `-worklets` are direct dependencies pinned to
   the SDK's versions, because `expo-router`'s drawer pulls them in anyway and npm would otherwise
   pick versions the SDK has not been tested with. No icon or splash yet; the default is used.
+- 2026-10-23 (2.2): The engine checks live in `apps/mobile/src/lib/hermes-checks.ts` and run on
+  the device from the dev-only debug screen (`/debug`, linked from home in development builds).
+  They pass on Node, which only proves the expected values; **the real Hermes result has to be
+  read off a device or emulator by the owner** (a dev build, then "Engine checks" on the home
+  screen). They cover BigInt past 2^53, truncating division, negatives, parsing, `10n ** n` (the
+  fx code uses it, and a Babel rewrite to `Math.pow` would throw), en-IN lakh grouping, and
+  `Intl.NumberFormat` formatting an exact decimal string past 2^53. **If the exact-string check
+  fails**, `formatMoney` must stop handing Intl a string: add an exact formatter in `@baaki/core`
+  that groups the integer part itself (lakh/crore for en-IN, thousands otherwise) from the bigint
+  and takes only the currency symbol and its position from `Intl.NumberFormat#formatToParts` on a
+  small number. If only lakh grouping fails, Hermes lacks en-IN data and the same formatter fixes
+  it. `crypto.randomUUID` is polyfilled from `expo-crypto` in `apps/mobile/index.ts` (the entry,
+  ahead of `expo-router/entry`) only when the engine has none; the screen says which one is in use.
+- 2026-10-23 (2.2): The mobile app's unit tests use Vitest (the web's runner, already hoisted), not
+  jest-expo: they cover pure TypeScript under Node and mock the few native modules they touch, so
+  they run in seconds from the root `npm test`. Revisit with jest-expo if component tests are
+  wanted.
