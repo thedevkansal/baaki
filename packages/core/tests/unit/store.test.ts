@@ -1,29 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-/** A minimal localStorage, so the store can be exercised outside a browser. */
-class MemoryStorage {
-  private data = new Map<string, string>()
-  getItem(key: string) {
-    return this.data.get(key) ?? null
-  }
-  setItem(key: string, value: string) {
-    this.data.set(key, value)
-  }
-  removeItem(key: string) {
-    this.data.delete(key)
-  }
-  clear() {
-    this.data.clear()
-  }
-}
-
-globalThis.localStorage = new MemoryStorage() as unknown as Storage
-
-const {
+import { netBalances } from '@baaki/core/ledger/balances'
+import { fromMajor, money } from '@baaki/core/money'
+import { buildShares } from '@baaki/core/split'
+import { memoryStorage } from '@baaki/core/store/storage'
+import {
   addDueOccurrences,
   applyPulledGroup,
   setPersonVpa,
+  setStorage,
   setSyncHandler,
+  subscribe,
   pendingSync,
   settleSync,
   writesTo,
@@ -39,12 +26,12 @@ const {
   seedSampleGroup,
   setSettlementStatus,
   updateExpense,
-} = await import('@/lib/store/store')
+} from '@baaki/core/store/store'
+import { refOf } from '@baaki/core/store/use-store'
 
-const { netBalances } = await import('@baaki/core/ledger/balances')
-const { refOf } = await import('@/lib/store/use-store')
-const { buildShares } = await import('@baaki/core/split')
-const { fromMajor, money } = await import('@baaki/core/money')
+/** The store's storage for these tests, so they can look at what was written. */
+const storage = memoryStorage()
+setStorage(storage)
 
 const INR = 'INR'
 
@@ -361,7 +348,7 @@ describe('the outbox', () => {
     const { me, priya, group } = sharedFlat()
     equalBill(group.id, 'Wifi', me, '1000', [me, priya])
 
-    const raw = JSON.parse(localStorage.getItem('baaki-outbox-v1')!)
+    const raw = JSON.parse(storage.getItem('baaki-outbox-v1')!)
     expect(raw).toEqual([{ kind: 'changed', groupId: group.id }])
 
     settleSync(pendingSync()[0])
@@ -440,9 +427,41 @@ describe('persistence', () => {
   it('writes through to storage so a reload keeps the group', () => {
     const me = getState().meId
     const group = createGroup('Flat', INR, [me])
-    const raw = localStorage.getItem('baaki-state-v1')
+    const raw = storage.getItem('baaki-state-v1')
     expect(raw).toBeTruthy()
     const parsed = JSON.parse(raw!)
     expect(parsed.groups.map((g: { id: string }) => g.id)).toContain(group.id)
+  })
+
+  it('reads state and outbox again from storage bound later', () => {
+    const me = getState().meId
+    createGroup('Flat', INR, [me])
+    const other = memoryStorage()
+    other.setItem(
+      'baaki-state-v1',
+      JSON.stringify({
+        version: 1,
+        meId: 'p_other',
+        people: [{ id: 'p_other', name: 'Asha' }],
+        groups: [],
+        expenses: [],
+        settlements: [],
+      }),
+    )
+    other.setItem('baaki-outbox-v1', JSON.stringify([{ kind: 'changed', groupId: 'g_x' }]))
+
+    let told = 0
+    const unsubscribe = subscribe(() => told++)
+    try {
+      setStorage(other)
+      expect(told).toBe(1)
+      expect(getState().meId).toBe('p_other')
+      expect(getState().groups).toHaveLength(0)
+      expect(pendingSync()).toEqual([{ kind: 'changed', groupId: 'g_x' }])
+    } finally {
+      unsubscribe()
+      setStorage(storage)
+    }
+    expect(getState().meId).toBe(me)
   })
 })

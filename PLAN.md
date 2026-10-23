@@ -47,7 +47,7 @@ commit; all must pass, and the test count must not drop.
 - [x] **1.3 `packages/core`.** Move the platform-free modules (list above) into `packages/core/src`,
       export them from `@baaki/core`, point web imports at it, move their tests into
       `packages/core/tests`. Behaviour unchanged.
-- [ ] **1.4 Store adapter.** `store.ts` takes a `StorageLike` (`getItem`/`setItem`/`removeItem`,
+- [x] **1.4 Store adapter.** `store.ts` takes a `StorageLike` (`getItem`/`setItem`/`removeItem`,
       synchronous) instead of reaching for `localStorage`. Web passes `localStorage`. The store and
       its outbox move to `core` (the React hooks can live in core too: React is a peer dependency of
       both apps, but keep `document`/`window` out). The store tests keep passing with the in-memory
@@ -184,3 +184,13 @@ commit; all must pass, and the test count must not drop.
   (`window`, `document`, `localStorage`, `sessionStorage`, `navigator`, `location`) in `src`;
   its tsconfig keeps the DOM lib only for `fetch`/`Headers` types. The money core's tests moved
   with it (core: 9 files, 109 tests; web keeps the store, payment-id and database tests).
+- 2026-10-23 (1.4): the store and its hooks moved to `@baaki/core/store/{store,use-store}`.
+  `store.ts` reads and writes only through a `StorageLike` (`store/storage.ts`, with
+  `memoryStorage()`); until `setStorage` is called it uses memory, so SSR and tests import it
+  safely, and `setStorage` drops the cached state and outbox and tells subscribers. Binding on
+  the web: thin `'use client'` shims at `apps/web/src/lib/store/{store,use-store}.ts` call
+  `setStorage(window.localStorage)` while the module is first evaluated, then `export *` from
+  core; web eslint forbids importing the core store paths anywhere else, so nothing can read the
+  store before it is bound. The store test moved to core and binds a `memoryStorage()` with
+  `setStorage` instead of faking `globalThis.localStorage` (core: 10 files, 130 tests; web: 4
+  files, 47 tests; one new case for re-binding storage).

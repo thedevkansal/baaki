@@ -32,12 +32,16 @@ workspaces (`npm test` runs every workspace's tests). Env files live in `apps/we
   3s so a paused database cannot take pages down.
 - `packages/core` (root-relative; `@baaki/core`) – the money core, shared by web and app:
   `money.ts`, `split.ts`, `fx.ts`, `ledger/*` (pure, heavily tested), plus `format`,
-  `recurring`, `upi/link`, CSV `export` / `import-splitwise`, `store/types` and
+  `recurring`, `upi/link`, CSV `export` / `import-splitwise`, the store (`store/*`) and
   `sync/payload` + `sync/validate` (the zod schema for pushes). TypeScript source, no build
   step; import by subpath (`@baaki/core/money`). Platform-free, enforced by its eslint config.
   Its tests are in `packages/core/tests/{unit,property}`.
-- `src/lib/store/*` – the localStorage store (`baaki-state-v1`) and the sync outbox
-  (`baaki-outbox-v1`). The UI reads it with `useSyncExternalStore`.
+- `packages/core/src/store/*` – the store (`baaki-state-v1`) and the sync outbox
+  (`baaki-outbox-v1`), kept in a synchronous `StorageLike` bound with `setStorage` (in memory
+  until then). The UI reads it with `useSyncExternalStore` (`use-store.ts`).
+- `src/lib/store/store.ts`, `use-store.ts` – the web's shims: bind `localStorage`, then
+  re-export core's store and hooks. Web code imports the store only through these; lint
+  refuses `@baaki/core/store/store` and `@baaki/core/store/use-store` anywhere else.
 - `src/lib/sync/actions.ts` – every server action that touches shared data. **This file is the
   whole permission layer.**
 - `src/lib/sync/use-sync.ts` – outbox drain, polling pull, account restore. Mounted once by
