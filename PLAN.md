@@ -104,7 +104,7 @@ commit; all must pass, and the test count must not drop.
       core-side formatter), `crypto.randomUUID` (use `expo-crypto` if missing).
 - [x] **2.3 Storage.** `react-native-mmkv` (synchronous, fits `StorageLike`) for state and outbox;
       `expo-secure-store` for the device secret and Supabase session.
-- [ ] **2.4 Design system.** NativeWind with the web's tokens (`src/styles/tokens.css`): paper, ink,
+- [x] **2.4 Design system.** NativeWind with the web's tokens (`src/styles/tokens.css`): paper, ink,
       teal (owed to you), plum (you owe). Fonts: Bricolage Grotesque, Schibsted Grotesk, IBM Plex
       Mono, Anek Devanagari via `expo-font`. Reanimated for motion.
 - [ ] **2.5 Screens**, matching the web flows:
@@ -290,3 +290,25 @@ commit; all must pass, and the test count must not drop.
   amounts (`coreChecks`). Core's `react` dev dependency moved to 19.3.0 with the apps, so there
   is still one React. `expo export --platform android` bundles core through Metro's package
   exports with no extra config.
+- 2026-10-23 (2.4): **No NativeWind.** NativeWind 4 needs Tailwind 3 (the site is on Tailwind 4,
+  so a second Tailwind would be nested) plus Babel and Metro wrappers; NativeWind 5, which
+  speaks Tailwind 4, is still a release candidate. The system is small (six colours, four
+  faces, one type scale), so it is a typed module instead: `apps/mobile/src/theme/tokens.ts`
+  (light and dark palettes copied from `tokens.css`, fonts, spacing, radii, type scale), a
+  `ThemeProvider` following the phone's light/dark setting, and primitives in
+  `src/components/ui` (`Text`, `Amount` over core's `formatMoney`, `Button`, `Screen`, `Card`,
+  `Field`, `Rule`, `Sheet`). A unit test reads `tokens.css` and fails if the colours drift.
+  Fonts are the site's four via `@expo-google-fonts/*` and `useFonts`, one file per weight
+  used (Android does not synthesise weights), with the splash screen held until they load.
+  Reanimated is installed for motion; nothing animates yet.
+- 2026-10-23 (2.4): native modules for the screens and phase 3 were added before the first
+  development build (SVG, clipboard, sharing, haptics, NetInfo, document picker, file system,
+  expo-font, splash screen), so the phone needs one dev build, not one per feature. The first
+  build (queued before they were added) was cancelled and restarted. `eas init` linked the app
+  to `@thedevkansal/baaki`; `eas.json` has development (dev client APK), preview (APK) and
+  production profiles, versions kept remotely, Expo-managed keystore generated in the cloud.
+- 2026-10-23 (2.4): the app's server is `EXPO_PUBLIC_API_URL`, default `https://baaki.live`.
+  Production has no `/api/v1` until this branch is merged and deployed, so until then sync from
+  the app needs a local site (`npm run dev` on the PC, phone pointed at `http://<pc-ip>:3000`).
+  `src/lib/api.ts` holds the one API client and the one sync engine, with identity headers read
+  from SecureStore per request.
