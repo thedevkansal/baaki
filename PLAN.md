@@ -63,7 +63,7 @@ commit; all must pass, and the test count must not drop.
         `supabase.auth.getUser(token)`; resolves to the same `users` row as web sign-in.
       Header auth is not a cookie, so it needs no CSRF handling. Reject a device value that is not
       the expected shape.
-- [ ] **1.7 `/api/v1`.** Route handlers over the server functions, JSON in and out, request bodies
+- [x] **1.7 `/api/v1`.** Route handlers over the server functions, JSON in and out, request bodies
       validated with the existing zod schemas, errors as `{ ok: false, message }`, same rate limits.
       Proposed routes (adjust if a better shape appears, and record it here):
 
@@ -87,6 +87,9 @@ commit; all must pass, and the test count must not drop.
       | `GET` | `/api/v1/me/groups` | accountGroups |
 
       Add `tests/db/api.test.ts` covering header auth and a few routes end to end against PGlite.
+      Built as proposed, all sixteen. Bodies: push `{ payload, meLocalId }` (the payload's group
+      id must match the path), answer `{ answer: 'confirmed' | 'disputed' }`, join
+      `{ seatId?, name, vpa? }`; `GET /me/groups` answers `{ ok: true, groups: string[] }`.
 - [ ] **1.8 API client in core.** A small typed `fetch` client (`createApiClient({ baseUrl, headers })`)
       in `@baaki/core`, and a `SyncTransport` interface so `use-sync`'s drain/pull logic is shared:
       web keeps calling server actions through it, the app calls the HTTP client.
@@ -188,3 +191,14 @@ commit; all must pass, and the test count must not drop.
   Supabase is not configured) is a 401, never a silent downgrade to anonymous; Supabase being
   unreachable, slow (5 s) or answering 5xx is a 503, so a paused project does not sign the app
   out. A verified token goes through the same `accountUserId` as web sign-in.
+- 2026-10-23 (1.7): `/api/v1` status semantics. Any answer a server function gives, yes or no,
+  is HTTP 200 with that `{ ok, message?, ... }` body, mirroring the server actions: "answered"
+  means "drop it from the outbox". 400 `{ ok: false, message }` is a malformed path, JSON or body
+  (including a push whose payload fails `checkPayload`, or whose group id is not the one in the
+  path) and will never succeed as sent, so a client should drop it too. 401 is a missing or
+  malformed device or a bearer token that does not verify (refresh the token and retry); 503 is
+  no database or Supabase unreachable; 500 is unexpected, logged server-side, generic message.
+  Only 401, 503, 500 and network failures are worth keeping queued. A join with a bad name or
+  UPI ID stays a 200 `ok: false`, so the join screen can show the server's message. All routes
+  require `X-Baaki-Device`, including `GET /me/groups` and invite preview. `proxy.ts` skips
+  `/api/v1/`, since refreshing a cookie session there is pure cost.

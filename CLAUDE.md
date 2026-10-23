@@ -27,9 +27,12 @@ workspaces (`npm test` runs every workspace's tests). Env files live in `apps/we
 
 - `src/app` – routes. `/` marketing, `/app` groups, `/app/g/[groupId]` a group, `/join/[token]`
   invite, `/auth/callback` OAuth return, `/api/keepalive` cron ping, `/specimen` design page
-  (noindex). `error.tsx` is the error boundary (Next 16 passes `retry`, not `reset`).
+  (noindex). `/api/v1/*` is the Android app's JSON API: each route is a few lines over
+  `src/server/api.ts` (`endpoint()`: zod-checked params and body, header identity, status
+  mapping) calling the same `src/server/sync` functions as the server actions. Any answer from
+  a server function is a 200; 400/401/503/500 mean it never got one (see PLAN.md decisions). `error.tsx` is the error boundary (Next 16 passes `retry`, not `reset`).
 - `src/proxy.ts` – Next 16's name for middleware. Refreshes the Supabase session, gives up after
-  3s so a paused database cannot take pages down.
+  3s so a paused database cannot take pages down. Skips `/api/v1/`, which never uses cookies.
 - `src/lib/money.ts`, `split.ts`, `fx.ts`, `ledger/*` – the money core. Pure, heavily tested.
 - `src/lib/store/*` – the localStorage store (`baaki-state-v1`) and the sync outbox
   (`baaki-outbox-v1`). The UI reads it with `useSyncExternalStore`.
@@ -51,7 +54,9 @@ workspaces (`npm test` runs every workspace's tests). Env files live in `apps/we
   trigger that refuses unbalanced bills, 0013 locks the Supabase Data API out.
 - `tests/unit`, `tests/property`, `tests/db` – `tests/db/sync.test.ts` runs the real server
   actions against PGlite with only "who is asking" mocked; extend it for any change to
-  `src/server/sync` or `actions.ts`.
+  `src/server/sync` or `actions.ts`. `tests/db/api.test.ts` does the same for the `/api/v1`
+  routes (only Supabase's token verdict is mocked) and `caller.test.ts` for header identity;
+  extend them for any route or identity change. `tests/db/pglite.ts` loads the migrations.
 
 ## How data moves
 
