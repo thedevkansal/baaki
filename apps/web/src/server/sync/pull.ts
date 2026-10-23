@@ -2,16 +2,11 @@ import 'server-only'
 import { eq } from 'drizzle-orm'
 import type { Caller } from '@/lib/auth/identity'
 import { groups, participants } from '@/db/schema'
-import type { GroupPayload } from '@baaki/core/sync/payload'
+import type { PullResult } from '@baaki/core/sync/results'
 import { readGroup, seatOf, type Db } from './seats'
 
-export interface PullResult {
-  ok: boolean
-  message?: string
-  payload?: GroupPayload
-  /** The local id of the person this device is in that group. */
-  meId?: string
-}
+/** The answers' shapes live in core, so the app's client is typed against the same ones. */
+export type { PullResult }
 
 /** Pull the current server copy of a group this device already belongs to. */
 export async function pullGroup(

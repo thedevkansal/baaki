@@ -90,7 +90,7 @@ commit; all must pass, and the test count must not drop.
       Built as proposed, all sixteen. Bodies: push `{ payload, meLocalId }` (the payload's group
       id must match the path), answer `{ answer: 'confirmed' | 'disputed' }`, join
       `{ seatId?, name, vpa? }`; `GET /me/groups` answers `{ ok: true, groups: string[] }`.
-- [ ] **1.8 API client in core.** A small typed `fetch` client (`createApiClient({ baseUrl, headers })`)
+- [x] **1.8 API client in core.** A small typed `fetch` client (`createApiClient({ baseUrl, headers })`)
       in `@baaki/core`, and a `SyncTransport` interface so `use-sync`'s drain/pull logic is shared:
       web keeps calling server actions through it, the app calls the HTTP client.
 
@@ -221,3 +221,13 @@ commit; all must pass, and the test count must not drop.
   UPI ID stays a 200 `ok: false`, so the join screen can show the server's message. All routes
   require `X-Baaki-Device`, including `GET /me/groups` and invite preview. `proxy.ts` skips
   `/api/v1/`, since refreshing a cookie session there is pure cost.
+- 2026-10-23 (1.8): `@baaki/core/sync/engine` (`createSyncEngine({ transport, isOnline })`) now
+  holds the outbox drain, the guarded pull and account restore that were in the web's
+  `use-sync.ts`; the web keeps only the React hooks and DOM events and passes its server actions
+  as the `SyncTransport`. `@baaki/core/sync/api` (`createApiClient({ baseUrl, headers, fetch? })`)
+  covers every `/api/v1` route and is itself a `SyncTransport`. `headers` is a function so a
+  refreshed access token is picked up per request. The client resolves on 200 and on
+  400/403/404/409/422 (answered: retrying cannot help) and throws `ApiError` on 401, 429, 5xx
+  and network failures, so the engine keeps those queued. The answer types (`Answer`,
+  `ShareResult`, `PullResult`, `InvitePreview`, `JoinInput`) moved to
+  `@baaki/core/sync/results`; the server functions re-export them, so there is one definition.

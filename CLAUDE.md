@@ -50,7 +50,12 @@ workspaces (`npm test` runs every workspace's tests). Env files live in `apps/we
   headers; whoever calls them says who is asking.
 - `src/lib/sync/actions.ts` – the web's server actions: thin wrappers that resolve the caller
   from cookies and call `src/server/sync`.
-- `src/lib/sync/use-sync.ts` – outbox drain, polling pull, account restore. Mounted once by
+- `packages/core/src/sync/*` (root-relative) – `engine.ts` is the outbox drain, guarded pull and
+  account restore, shared by web and app through a `SyncTransport` (`transport.ts`); `api.ts` is
+  the app's typed `/api/v1` client (also a `SyncTransport`); `results.ts` holds the answer types
+  the server functions return.
+- `src/lib/sync/use-sync.ts` – the web's React side of the engine: polling, focus, online
+  events, with the server actions as transport. Mounted once by
   `components/app/sync-runner.tsx` in the `/app` layout.
 - `src/lib/auth/*` – device cookie, Supabase session, identity, AES-256-GCM for UPI IDs.
 - `src/server/caller.ts` – the app's identity from headers (`X-Baaki-Device`, optional

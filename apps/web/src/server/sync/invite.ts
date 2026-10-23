@@ -6,6 +6,7 @@ import { accountVpa, rememberAccountVpa, type Caller } from '@/lib/auth/identity
 import { groups, participants } from '@/db/schema'
 import { allowed } from '@/lib/rate-limit'
 import { isValidVpa } from '@baaki/core/upi/link'
+import type { InvitePreview, JoinInput } from '@baaki/core/sync/results'
 import type { PullResult } from './pull'
 import type { ShareResult } from './share'
 import {
@@ -17,6 +18,9 @@ import {
   serverGroup,
   type Db,
 } from './seats'
+
+/** The answers' shapes live in core, so the app's client is typed against the same ones. */
+export type { InvitePreview, JoinInput }
 
 /**
  * The invite link and who has turned up, without writing anything.
@@ -82,18 +86,6 @@ export async function resetInviteLink(
   return inviteLink(db, who, origin, localGroupId)
 }
 
-export interface InvitePreview {
-  ok: boolean
-  message?: string
-  groupName?: string
-  /** Names already in the group that nobody has claimed yet. */
-  freeSeats?: { personId: string; name: string }[]
-  /** The name this device already goes by here, if it is already in. */
-  alreadyIn?: string
-  /** This account's UPI ID from another group, so it can be prefilled. */
-  knownVpa?: string
-}
-
 /**
  * What an invite link shows before anyone commits to it.
  *
@@ -143,13 +135,6 @@ export async function previewInvite(
       .filter((seat) => !seat.claimedAt)
       .map((seat) => ({ personId: seat.localId, name: seat.displayName })),
   }
-}
-
-/** Who somebody says they are when they join. */
-export interface JoinInput {
-  seatId?: string
-  name: string
-  vpa?: string
 }
 
 /**

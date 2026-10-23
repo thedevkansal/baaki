@@ -4,8 +4,9 @@
  * Everything here is also reachable by its own subpath (`@baaki/core/money`,
  * `@baaki/core/ledger/balances`, …), which is what the apps mostly use. The
  * store, its React hooks, the CSV import and export, recurring bills and the
- * push schema are subpath only: they either hold state, pull in React or zod,
- * or are needed by one screen, and a barrel should not drag them along.
+ * push schema, the sync engine and the API client are subpath only: they either
+ * hold state, pull in React or zod, or are needed by one screen, and a barrel
+ * should not drag them along. Their answer types are here, though.
  *
  * Two names exist twice in the source, so the index picks: `Allocation` is the
  * ledger's (a participant and a bigint amount), and the stored shape (a person
@@ -31,3 +32,11 @@ export {
   type Settlement,
 } from './store/types'
 export type { GroupPayload, JoinLink } from './sync/payload'
+export type {
+  Answer,
+  InvitePreview,
+  JoinInput,
+  PullResult,
+  ShareResult,
+} from './sync/results'
+export type { SyncTransport } from './sync/transport'

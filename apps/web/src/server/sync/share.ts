@@ -10,18 +10,13 @@ import {
   settlements,
 } from '@/db/schema'
 import { allowed } from '@/lib/rate-limit'
-import type { GroupPayload, JoinLink } from '@baaki/core/sync/payload'
+import type { GroupPayload } from '@baaki/core/sync/payload'
 import { checkPayload } from '@baaki/core/sync/validate'
+import type { ShareResult } from '@baaki/core/sync/results'
 import { Refusal, newToken, sealVpa, seatOf, type Db } from './seats'
 
-export interface ShareResult {
-  ok: boolean
-  message?: string
-  /** The one link for the whole group. */
-  inviteUrl?: string
-  /** Everybody in the group and whether they have turned up yet. */
-  people?: JoinLink[]
-}
+/** The answers' shapes live in core, so the app's client is typed against the same ones. */
+export type { ShareResult }
 
 /**
  * The refusal for a push that is not a group, or null if it is one.

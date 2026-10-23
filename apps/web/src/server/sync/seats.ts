@@ -18,15 +18,13 @@ import {
   settlements,
 } from '@/db/schema'
 import type { GroupPayload, Nudge } from '@baaki/core/sync/payload'
+import type { Answer } from '@baaki/core/sync/results'
+
+/** The answers' shapes live in core, so the app's client is typed against the same ones. */
+export type { Answer }
 
 export type { Db }
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
-
-/** What every write that is not a push answers with. */
-export interface Answer {
-  ok: boolean
-  message?: string
-}
 
 /**
  * A "no" meant for the person asking, as opposed to a failure.
