@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { ThemeProvider, useColors, useIsDark } from '@/theme/theme'
 import { fontFiles } from '@/theme/fonts'
+import { useAppSync } from '@/lib/use-sync'
 
 // Held until the fonts are in, so the first frame is already in Baaki's type
 // rather than flashing the system font.
@@ -13,6 +14,7 @@ void SplashScreen.preventAutoHideAsync().catch(() => {})
 function Navigator() {
   const colors = useColors()
   const isDark = useIsDark()
+  useAppSync()
   return (
     <>
       <Stack
