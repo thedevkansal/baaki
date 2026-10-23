@@ -168,6 +168,10 @@ npm run export:android -w apps/mobile   # bundle only, no device (delete apps/mo
 - Needs a dev build, not Expo Go: MMKV (state and outbox, `apps/mobile/src/lib/storage.ts`) is
   a native module. Secrets (device secret, Supabase tokens) go in SecureStore through
   `apps/mobile/src/lib/secure.ts`.
+- Screens are in `apps/mobile/src/app` (one route per web flow); their pure logic in
+  `src/lib/{groups,group,bill,settle}`, theme in `src/theme`, primitives in `src/components/ui`.
+  `src/lib/api.ts` holds the one API client and sync engine; `src/lib/use-sync.ts` wires it to
+  AppState/NetInfo. Never point the app at a dev server using the production database.
 - `npm test` runs the app's Vitest unit tests under Node (pure TypeScript; native modules are
   mocked). What Hermes really does is read on a device from the dev-only `/debug` screen.
 
