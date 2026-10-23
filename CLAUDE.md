@@ -41,6 +41,9 @@ workspaces (`npm test` runs every workspace's tests). Env files live in `apps/we
 - `src/lib/sync/use-sync.ts` – outbox drain, polling pull, account restore. Mounted once by
   `components/app/sync-runner.tsx` in the `/app` layout.
 - `src/lib/auth/*` – device cookie, Supabase session, identity, AES-256-GCM for UPI IDs.
+- `src/server/caller.ts` – the app's identity from headers (`X-Baaki-Device`, optional
+  `Authorization: Bearer`); `access-token.ts` verifies the token with Supabase. Route handlers
+  use only this, never cookies, which is why they need no CSRF handling.
 - `src/db/schema.ts` – Drizzle schema. `queries.ts` is a plain ledger round trip used by the
   tests (and the place to start for any server-side feature that needs balances); the app's
   own access goes through `src/server/sync`.
@@ -71,8 +74,8 @@ workspaces (`npm test` runs every workspace's tests). Env files live in `apps/we
   is the amount calculator, snapped to minor units immediately.
 - **Every expense conserves money.** Payers total = shares total, enforced by the ledger
   (`assertBalanced`) and by the deferred trigger at commit.
-- **The server decides who is asking** (`caller()` = device cookie + optional Supabase user;
-  `seatMatches`). Every action that reads or writes a group checks for a seat first. A group's
+- **The server decides who is asking** (`caller()` = device cookie + optional Supabase user,
+  or `callerFromRequest()` = device header + optional bearer token; `seatMatches`). Every action that reads or writes a group checks for a seat first. A group's
   local id is not a secret: it is in every member's URL.
 - **Payments are two-sided.** A push only carries the caller's own claims, always as
   `proposed`; only `answerSettlement` (payee) moves status; an answered payment's amount never
@@ -125,7 +128,7 @@ for scope, order and status; update its checkboxes and decisions log as work lan
   as the web's server actions. Permission checks live in those server functions, never in a route
   handler or a client.
 - App identity: `X-Baaki-Device` header (device secret in secure storage) and an optional
-  `Authorization: Bearer <Supabase access token>`. Both resolve through `caller()`.
+  `Authorization: Bearer <Supabase access token>`. Both resolve through `callerFromRequest()`.
 - Android first; package id `live.baaki.app`. Builds go through EAS, not Vercel.
 - Never apply a migration to production from the branch; generate it and leave applying to the
   merge (see PLAN.md, "Release steps").

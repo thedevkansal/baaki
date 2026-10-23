@@ -56,7 +56,7 @@ commit; all must pass, and the test count must not drop.
       (`apps/web/src/server/sync/*`) that take the caller explicitly
       (`fn(db, caller, input)`). The `'use server'` file becomes thin wrappers that resolve the
       caller from cookies and call them. `tests/db/sync.test.ts` must pass unchanged in intent.
-- [ ] **1.6 Caller from headers.** `caller()` also accepts:
+- [x] **1.6 Caller from headers.** `caller()` also accepts:
       - `X-Baaki-Device: <device secret>`: the app's device identity, 32 random bytes base64url,
         generated on first launch and kept in secure storage. Same role as the `baaki-device` cookie.
       - `Authorization: Bearer <Supabase access token>`: verified server-side with
@@ -182,3 +182,9 @@ commit; all must pass, and the test count must not drop.
   cookies. Argument-only checks (`refusePayload`, `refuseJoin`, the database check) still run
   before the caller is resolved; the group lookup in the other actions now runs after it, which
   changes no answer, only when a device cookie is first minted.
+- 2026-10-23 (1.6): header identity is `callerFromRequest(db, request)` in
+  `apps/web/src/server/caller.ts`. `X-Baaki-Device` must be exactly 43 base64url characters;
+  route handlers never read cookies. A Bearer token that does not verify (or is sent where
+  Supabase is not configured) is a 401, never a silent downgrade to anonymous; Supabase being
+  unreachable, slow (5 s) or answering 5xx is a 503, so a paused project does not sign the app
+  out. A verified token goes through the same `accountUserId` as web sign-in.
